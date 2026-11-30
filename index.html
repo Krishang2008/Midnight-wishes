@@ -54,76 +54,192 @@
                 Design a private, time-locked midnight reveal for the people you cherish.
             </p>
 
-            <!-- Login / Signup Tabs -->
-            <div class="auth-tabs">
-                <button type="button" id="tab-login" class="tab-btn active">
-                    Log in
-                </button>
+            <!-- LOGIN / SIGNUP PANEL -->
+            <section id="login-panel">
 
-                <button type="button" id="tab-signup" class="tab-btn">
-                    Create account
-                </button>
-            </div>
+                <div class="auth-tabs">
+                    <button type="button" id="tab-login" class="tab-btn active">
+                        Log in
+                    </button>
 
-            <!-- Email / Password Authentication -->
-            <form id="auth-form">
-
-                <div class="input-field">
-                    <label for="email">Email Address</label>
-
-                    <input
-                        type="email"
-                        id="email"
-                        placeholder="Enter your email address"
-                        required
-                        autocomplete="email"
-                    />
+                    <button type="button" id="tab-signup" class="tab-btn">
+                        Create account
+                    </button>
                 </div>
 
-                <div class="input-field">
-                    <label for="password">Password</label>
+                <form id="auth-form">
 
-                    <input
-                        type="password"
-                        id="password"
-                        placeholder="Enter your password"
-                        required
-                        autocomplete="current-password"
-                        minlength="6"
-                    />
+                    <div class="input-field">
+                        <label for="email">Email Address</label>
+
+                        <input
+                            type="email"
+                            id="email"
+                            placeholder="Enter your email address"
+                            required
+                            autocomplete="email"
+                        />
+                    </div>
+
+                    <div class="input-field">
+                        <label for="password">Password</label>
+
+                        <input
+                            type="password"
+                            id="password"
+                            placeholder="Enter your password"
+                            required
+                            autocomplete="current-password"
+                            minlength="6"
+                        />
+                    </div>
+
+                    <div class="forgot-password-row">
+                        <button
+                            type="button"
+                            id="forgot-password-btn"
+                            class="text-link"
+                        >
+                            Forgot Password?
+                        </button>
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="auth-submit-btn"
+                        class="btn btn-dark w-100"
+                    >
+                        Continue →
+                    </button>
+
+                </form>
+
+                <div class="auth-divider">
+                    <span>OR</span>
                 </div>
 
                 <button
-                    type="submit"
-                    id="auth-submit-btn"
-                    class="btn btn-dark w-100"
+                    type="button"
+                    id="google-login-btn"
+                    class="btn btn-secondary w-100"
                 >
-                    Continue →
+                    Continue with Google
                 </button>
 
-            </form>
+                <p
+                    id="auth-message"
+                    class="subtitle"
+                    role="status"
+                    aria-live="polite"
+                ></p>
 
-            <!-- Divider -->
-            <div class="auth-divider">
-                <span>OR</span>
-            </div>
+            </section>
 
-            <!-- Google Authentication -->
-            <button
-                type="button"
-                id="google-login-btn"
-                class="btn btn-secondary w-100"
-            >
-                Continue with Google
-            </button>
+            <!-- FORGOT PASSWORD PANEL -->
+            <section id="reset-password-panel" class="hidden">
 
-            <!-- Authentication Feedback -->
-            <p
-                id="auth-message"
-                class="subtitle"
-                role="status"
-                aria-live="polite"
-            ></p>
+                <h2 class="serif-title">Reset Password</h2>
+
+                <p class="subtitle">
+                    Enter your registered email address. We'll send you a password-reset link.
+                </p>
+
+                <form id="reset-password-form">
+
+                    <div class="input-field">
+                        <label for="reset-email">Email Address</label>
+
+                        <input
+                            type="email"
+                            id="reset-email"
+                            placeholder="Enter your registered email"
+                            required
+                            autocomplete="email"
+                        />
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="reset-password-submit-btn"
+                        class="btn btn-dark w-100"
+                    >
+                        Send Reset Link →
+                    </button>
+
+                </form>
+
+                <button
+                    type="button"
+                    id="back-to-login-btn"
+                    class="text-link back-link"
+                >
+                    ← Back to Login
+                </button>
+
+                <p
+                    id="reset-password-message"
+                    class="subtitle"
+                    role="status"
+                    aria-live="polite"
+                ></p>
+
+            </section>
+
+            <!-- SET NEW PASSWORD PANEL -->
+            <section id="new-password-panel" class="hidden">
+
+                <h2 class="serif-title">Choose a New Password</h2>
+
+                <p class="subtitle">
+                    Enter your new password below.
+                </p>
+
+                <form id="update-password-form">
+
+                    <div class="input-field">
+                        <label for="new-password">New Password</label>
+
+                        <input
+                            type="password"
+                            id="new-password"
+                            placeholder="Enter new password"
+                            minlength="6"
+                            autocomplete="new-password"
+                            required
+                        />
+                    </div>
+
+                    <div class="input-field">
+                        <label for="confirm-new-password">Confirm New Password</label>
+
+                        <input
+                            type="password"
+                            id="confirm-new-password"
+                            placeholder="Confirm new password"
+                            minlength="6"
+                            autocomplete="new-password"
+                            required
+                        />
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="update-password-btn"
+                        class="btn btn-dark w-100"
+                    >
+                        Update Password →
+                    </button>
+
+                </form>
+
+                <p
+                    id="update-password-message"
+                    class="subtitle"
+                    role="status"
+                    aria-live="polite"
+                ></p>
+
+            </section>
 
         </div>
 
@@ -150,13 +266,23 @@
                 <div class="grid-2">
 
                     <div class="input-field">
-                        <label>Birthday Person's Name</label>
-                        <input type="text" id="target-name" placeholder="Name" required />
+                        <label for="target-name">Birthday Person's Name</label>
+                        <input
+                            type="text"
+                            id="target-name"
+                            placeholder="Name"
+                            required
+                        />
                     </div>
 
                     <div class="input-field">
-                        <label>Nickname / Pet Name</label>
-                        <input type="text" id="target-nickname" placeholder="Nickname" required />
+                        <label for="target-nickname">Nickname / Pet Name</label>
+                        <input
+                            type="text"
+                            id="target-nickname"
+                            placeholder="Nickname"
+                            required
+                        />
                     </div>
 
                 </div>
@@ -164,20 +290,30 @@
                 <div class="grid-2">
 
                     <div class="input-field">
-                        <label>Date of Birth</label>
-                        <input type="date" id="target-dob" required />
+                        <label for="target-dob">Date of Birth</label>
+                        <input
+                            type="date"
+                            id="target-dob"
+                            required
+                        />
                     </div>
 
                     <div class="input-field">
-                        <label>Countdown Unlock Timestamp</label>
-                        <input type="datetime-local" id="target-boom-time" required />
+                        <label for="target-boom-time">Countdown Unlock Timestamp</label>
+                        <input
+                            type="datetime-local"
+                            id="target-boom-time"
+                            required
+                        />
                     </div>
 
                 </div>
 
                 <!-- Custom Greeting Headline -->
                 <div class="input-field">
-                    <label>How would you like to wish them? (Headline)</label>
+                    <label for="custom-headline">
+                        How would you like to wish them? (Headline)
+                    </label>
 
                     <input
                         type="text"
@@ -189,7 +325,7 @@
 
                 <!-- Custom Message -->
                 <div class="input-field">
-                    <label>Under headline content</label>
+                    <label for="custom-midnight-sub">Under headline content</label>
 
                     <input
                         type="text"
@@ -201,7 +337,7 @@
 
                 <!-- Final Wish -->
                 <div class="input-field">
-                    <label>Final Closing Wish (Outro Card)</label>
+                    <label for="custom-final-wish">Final Closing Wish (Outro Card)</label>
 
                     <textarea
                         id="custom-final-wish"
@@ -228,6 +364,34 @@
                     >
                         + Add Another Card
                     </button>
+                </div>
+
+                <!-- DRAFT CONTROLS -->
+                <div id="draft-controls" class="draft-controls">
+
+                    <button
+                        type="button"
+                        id="save-draft-btn"
+                        class="btn btn-secondary w-100"
+                    >
+                        Save Draft
+                    </button>
+
+                    <button
+                        type="button"
+                        id="restore-draft-btn"
+                        class="btn btn-secondary w-100 hidden"
+                    >
+                        Restore Saved Draft
+                    </button>
+
+                    <p
+                        id="draft-status"
+                        class="subtitle"
+                        role="status"
+                        aria-live="polite"
+                    ></p>
+
                 </div>
 
                 <button type="submit" class="btn btn-dark w-100">

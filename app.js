@@ -4,7 +4,6 @@
 // ======================================================
 
 const SUPABASE_URL = "https://ujoungjdqnopizcztfsu.supabase.co";
-
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3_l3zc0BTWLWy__KMR_Gsw_JoTU98bx";
 
 const supabaseClient = supabase.createClient(
@@ -18,6 +17,7 @@ const supabaseClient = supabase.createClient(
 // ======================================================
 
 let currentUser = null;
+let currentUserId = null;
 let currentSurprise = null;
 let currentSlideIndex = 0;
 let countdownTimer = null;
@@ -28,6 +28,9 @@ let activeFallingTimeout = null;
 
 let currentShareToken = null;
 let isRevealing = false;
+
+let currentDraftId = null;
+let isRestoringDraft = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -68,11 +71,31 @@ async function checkSession() {
 
     if (data.session) {
         currentUser = data.session.user.email;
-        showBuilderView();
+        currentUserId = data.session.user.id;
+        await showBuilderView();
     } else {
         currentUser = null;
+        currentUserId = null;
         showAuthView();
     }
+
+}
+
+
+function showAuthPanel(panelId) {
+
+    const panels = [
+        "login-panel",
+        "reset-password-panel",
+        "new-password-panel"
+    ];
+
+    panels.forEach((id) => {
+        const panel = $(id);
+        if (panel) {
+            panel.classList.toggle("hidden", id !== panelId);
+        }
+    });
 
 }
 
@@ -179,37 +202,198 @@ function setupAuthHandlers() {
     });
 
 
-    // LOGOUT
+    // FORGOT PASSWORD
 
-    $("logout-btn").addEventListener("click", async () => {
+    $("forgot-password-btn").addEventListener("click", () => {
 
-        const { error } = await supabaseClient.auth.signOut();
+        $("reset-email").value = $("email").value.trim();
+        $("reset-password-message").innerText = "";
 
-        if (error) {
-            alert(error.message);
+        showAuthPanel("reset-password-panel");
+
+    });
+
+
+    // SEND PASSWORD RESET EMAIL
+
+    $("reset-password-form").addEventListener("submit", async (e) => {
+
+        e.preventDefault();
+
+        const email = $("reset-email").value.trim();
+        const button = $("reset-password-submit-btn");
+        const message = $("reset-password-message");
+
+        if (!email) {
+            message.innerText = "Please enter your email address.";
             return;
         }
 
-        currentUser = null;
-        showAuthView();
+        button.disabled = true;
+        message.innerText = "Sending reset link...";
+
+        try {
+
+            const { error } =
+                await supabaseClient.auth.resetPasswordForEmail(email, {
+
+                    redirectTo:
+                        window.location.origin +
+                        window.location.pathname
+
+                });
+
+            if (error) throw error;
+
+            message.innerText =
+                "If an account exists for this email, a password reset link will be sent. Please check your inbox.";
+
+        } catch (error) {
+
+            message.innerText = error.message;
+
+        } finally {
+
+            button.disabled = false;
+
+        }
+
+    });
+
+
+    // RETURN TO LOGIN
+
+    $("back-to-login-btn").addEventListener("click", () => {
+
+        showAuthPanel("login-panel");
+
+    });
+
+
+    // UPDATE PASSWORD AFTER RESET LINK
+
+    $("update-password-form").addEventListener("submit", async (e) => {
+
+        e.preventDefault();
+
+        const password = $("new-password").value;
+        const confirmPassword = $("confirm-new-password").value;
+
+        const button = $("update-password-btn");
+        const message = $("update-password-message");
+
+        if (password.length < 6) {
+            message.innerText =
+                "Your password must contain at least 6 characters.";
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            message.innerText = "Passwords do not match.";
+            return;
+        }
+
+        button.disabled = true;
+        message.innerText = "Updating password...";
+
+        try {
+
+            const { error } = await supabaseClient.auth.updateUser({
+                password
+            });
+
+            if (error) throw error;
+
+            message.innerText =
+                "Password updated successfully! You can now continue.";
+
+            $("update-password-form").reset();
+
+        } catch (error) {
+
+            message.innerText = error.message;
+
+        } finally {
+
+            button.disabled = false;
+
+        }
+
+    });
+
+
+    // LOGOUT - SAVE DRAFT FIRST
+
+    $("logout-btn").addEventListener("click", async () => {
+
+        const button = $("logout-btn");
+
+        button.disabled = true;
+
+        try {
+
+            if (currentUserId) {
+
+                setDraftStatus("Saving your draft before logout...");
+
+                await saveDraft(false);
+
+            }
+
+            const { error } = await supabaseClient.auth.signOut();
+
+            if (error) throw error;
+
+            currentUser = null;
+            currentUserId = null;
+            currentDraftId = null;
+
+            showAuthView();
+
+        } catch (error) {
+
+            console.error("Logout error:", error);
+
+            alert(
+                "Could not safely save your draft or log out: " +
+                error.message
+            );
+
+        } finally {
+
+            button.disabled = false;
+
+        }
 
     });
 
 
     // AUTH STATE LISTENER
 
-    supabaseClient.auth.onAuthStateChange((event, session) => {
+    supabaseClient.auth.onAuthStateChange(async (event, session) => {
+
+        if (event === "PASSWORD_RECOVERY") {
+
+            showAuthPanel("new-password-panel");
+
+            return;
+
+        }
 
         if (event === "SIGNED_IN" && session) {
 
             currentUser = session.user.email;
-            showBuilderView();
+            currentUserId = session.user.id;
+
+            await showBuilderView();
 
         }
 
         if (event === "SIGNED_OUT") {
 
             currentUser = null;
+            currentUserId = null;
+
             showAuthView();
 
         }
@@ -245,10 +429,12 @@ function showAuthView() {
     $("builder-screen").classList.add("hidden");
     $("nav-user-info").classList.add("hidden");
 
+    showAuthPanel("login-panel");
+
 }
 
 
-function showBuilderView() {
+async function showBuilderView() {
 
     $("auth-screen").classList.add("hidden");
     $("builder-screen").classList.remove("hidden");
@@ -256,14 +442,80 @@ function showBuilderView() {
 
     $("nav-greeting").innerText = `@${currentUser || "User"}`;
 
-    // COUNTDOWN DATE: NO DEFAULT DATE OR TIME
-
-    $("target-boom-time").value = "";
-
     const container = $("memory-cards-container");
 
     if (container.children.length === 0) {
         addMemoryCard();
+    }
+
+    await checkSavedDraft();
+
+}
+
+
+// ======================================================
+// DRAFT STATUS
+// ======================================================
+
+function setDraftStatus(message) {
+
+    const status = $("draft-status");
+
+    if (status) {
+        status.innerText = message || "";
+    }
+
+}
+
+
+// ======================================================
+// CHECK FOR SAVED DRAFT
+// ======================================================
+
+async function checkSavedDraft() {
+
+    if (!currentUserId) return;
+
+    try {
+
+        const { data, error } = await supabaseClient
+            .from("surprise_drafts")
+            .select("id, updated_at")
+            .eq("user_id", currentUserId)
+            .maybeSingle();
+
+        if (error) throw error;
+
+        const restoreButton = $("restore-draft-btn");
+
+        if (data) {
+
+            currentDraftId = data.id;
+
+            restoreButton.classList.remove("hidden");
+
+            setDraftStatus(
+                "A saved draft is available for your account."
+            );
+
+        } else {
+
+            currentDraftId = null;
+
+            restoreButton.classList.add("hidden");
+
+            setDraftStatus("");
+
+        }
+
+    } catch (error) {
+
+        console.error("Draft check error:", error);
+
+        setDraftStatus(
+            "Unable to check for saved drafts. Please refresh and try again."
+        );
+
     }
 
 }
@@ -273,7 +525,7 @@ function showBuilderView() {
 // DYNAMIC MEMORY CARDS
 // ======================================================
 
-function addMemoryCard() {
+function addMemoryCard(options = {}) {
 
     const container = $("memory-cards-container");
     const count = container.children.length + 1;
@@ -281,6 +533,7 @@ function addMemoryCard() {
     const card = document.createElement("div");
 
     card.className = "memory-input-card";
+    card.dataset.existingImagePath = options.imagePath || "";
 
     card.innerHTML = `
         <div class="card-header-bar">
@@ -299,7 +552,6 @@ function addMemoryCard() {
                 type="file"
                 class="slide-file"
                 accept="image/jpeg,image/png,image/webp"
-                required
             />
             <span class="file-name">Select Image</span>
         </label>
@@ -314,6 +566,9 @@ function addMemoryCard() {
 
     const fileInput = card.querySelector(".slide-file");
     const fileNameSpan = card.querySelector(".file-name");
+    const messageInput = card.querySelector(".slide-msg");
+
+    messageInput.value = options.message || "";
 
     fileInput.addEventListener("change", (e) => {
 
@@ -338,25 +593,79 @@ function addMemoryCard() {
             return;
         }
 
+        // A newly selected image replaces the saved image.
+        card.dataset.existingImagePath = "";
+
         fileNameSpan.innerText =
             file.name.length > 19
                 ? file.name.slice(0, 16) + "..."
                 : file.name;
 
+        const oldPreview = card.querySelector(".draft-image-preview");
+
+        if (oldPreview) oldPreview.remove();
+
     });
+
+    if (options.imagePath) {
+
+        fileNameSpan.innerText = "Saved image restored";
+
+        showDraftImagePreview(card, options.imagePath);
+
+    }
 
     const removeBtn = card.querySelector(".btn-remove-card");
 
     if (removeBtn) {
 
         removeBtn.addEventListener("click", () => {
+
             card.remove();
             renumberCards();
+
         });
 
     }
 
     container.appendChild(card);
+
+}
+
+
+async function showDraftImagePreview(card, imagePath) {
+
+    try {
+
+        const { data, error } = await supabaseClient.storage
+            .from("surprise-photos")
+            .createSignedUrl(imagePath, 3600);
+
+        if (error) throw error;
+
+        const preview = document.createElement("img");
+
+        preview.className = "draft-image-preview";
+        preview.src = data.signedUrl;
+        preview.alt = "Saved memory image";
+
+        preview.style.display = "block";
+        preview.style.width = "100%";
+        preview.style.maxWidth = "300px";
+        preview.style.maxHeight = "220px";
+        preview.style.objectFit = "cover";
+        preview.style.borderRadius = "12px";
+        preview.style.margin = "12px 0";
+
+        const textarea = card.querySelector(".slide-msg");
+
+        textarea.before(preview);
+
+    } catch (error) {
+
+        console.error("Draft image preview error:", error);
+
+    }
 
 }
 
@@ -450,12 +759,12 @@ function compressImage(file, maxWidth = 900) {
 // SUPABASE IMAGE UPLOAD
 // ======================================================
 
-async function uploadMemoryImage(file, userId, surpriseId, index) {
+async function uploadMemoryImage(file, userId, folderId, index) {
 
     const compressedImage = await compressImage(file);
 
     const imagePath =
-        `${userId}/${surpriseId}/${index}-${crypto.randomUUID()}.jpg`;
+        `${userId}/${folderId}/${index}-${crypto.randomUUID()}.jpg`;
 
     const { error } = await supabaseClient.storage
         .from("surprise-photos")
@@ -472,6 +781,251 @@ async function uploadMemoryImage(file, userId, surpriseId, index) {
 
 
 // ======================================================
+// SAVE DRAFT
+// ======================================================
+
+async function saveDraft(showAlert = true) {
+
+    const { data: sessionData, error: sessionError } =
+        await supabaseClient.auth.getSession();
+
+    if (sessionError || !sessionData.session) {
+        throw new Error("Please log in before saving a draft.");
+    }
+
+    const user = sessionData.session.user;
+
+    const cards = Array.from(
+        document.querySelectorAll(".memory-input-card")
+    );
+
+    if (!cards.length) {
+        throw new Error("Please add at least one memory card.");
+    }
+
+    setDraftStatus("Saving your draft...");
+
+    // Retrieve existing draft ID if one exists.
+
+    const { data: existingDraft, error: fetchError } =
+        await supabaseClient
+            .from("surprise_drafts")
+            .select("id, draft_data")
+            .eq("user_id", user.id)
+            .maybeSingle();
+
+    if (fetchError) throw fetchError;
+
+    const draftId =
+        existingDraft?.id || crypto.randomUUID();
+
+    const previousCards =
+        existingDraft?.draft_data?.cards || [];
+
+    const draftCards = [];
+
+    for (let i = 0; i < cards.length; i++) {
+
+        const card = cards[i];
+
+        const file = card.querySelector(".slide-file").files[0];
+
+        const message =
+            card.querySelector(".slide-msg").value.trim();
+
+        let imagePath = card.dataset.existingImagePath || "";
+
+        if (!message) {
+            throw new Error(`Please enter a caption for memory ${i + 1}.`);
+        }
+
+        if (file) {
+
+            if (file.size > 5 * 1024 * 1024) {
+                throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+            }
+
+            imagePath = await uploadMemoryImage(
+                file,
+                user.id,
+                `drafts/${draftId}`,
+                i
+            );
+
+            card.dataset.existingImagePath = imagePath;
+
+        }
+
+        if (!imagePath) {
+            throw new Error(`Please select an image for memory ${i + 1}.`);
+        }
+
+        draftCards.push({
+            image_path: imagePath,
+            message
+        });
+
+    }
+
+    const draftData = {
+
+        recipient_name: $("target-name").value.trim(),
+
+        nickname: $("target-nickname").value.trim(),
+
+        recipient_birthday: $("target-dob").value,
+
+        unlock_at: $("target-boom-time").value,
+
+        headline: $("custom-headline").value.trim(),
+
+        midnight_sub: $("custom-midnight-sub").value.trim(),
+
+        final_wish: $("custom-final-wish").value.trim(),
+
+        cards: draftCards
+
+    };
+
+    const { error: saveError } = await supabaseClient
+        .from("surprise_drafts")
+        .upsert({
+
+            id: draftId,
+            user_id: user.id,
+            draft_data: draftData,
+            updated_at: new Date().toISOString()
+
+        }, {
+            onConflict: "user_id"
+        });
+
+    if (saveError) throw saveError;
+
+    currentDraftId = draftId;
+
+    const restoreButton = $("restore-draft-btn");
+
+    restoreButton.classList.remove("hidden");
+
+    setDraftStatus(
+        "Draft saved successfully. Your work is safe in your account."
+    );
+
+    if (showAlert) {
+        alert("Your draft has been saved successfully!");
+    }
+
+    return true;
+
+}
+
+
+// ======================================================
+// RESTORE DRAFT
+// ======================================================
+
+async function restoreDraft() {
+
+    if (!currentUserId) {
+        alert("Please log in first.");
+        return;
+    }
+
+    const button = $("restore-draft-btn");
+
+    button.disabled = true;
+
+    setDraftStatus("Restoring your saved draft...");
+
+    try {
+
+        const { data, error } = await supabaseClient
+            .from("surprise_drafts")
+            .select("id, draft_data")
+            .eq("user_id", currentUserId)
+            .maybeSingle();
+
+        if (error) throw error;
+
+        if (!data) {
+            throw new Error("No saved draft was found.");
+        }
+
+        const draft = data.draft_data;
+
+        isRestoringDraft = true;
+
+        currentDraftId = data.id;
+
+        $("target-name").value =
+            draft.recipient_name || "";
+
+        $("target-nickname").value =
+            draft.nickname || "";
+
+        $("target-dob").value =
+            draft.recipient_birthday || "";
+
+        $("target-boom-time").value =
+            draft.unlock_at || "";
+
+        $("custom-headline").value =
+            draft.headline || "";
+
+        $("custom-midnight-sub").value =
+            draft.midnight_sub || "";
+
+        $("custom-final-wish").value =
+            draft.final_wish || "";
+
+        const container = $("memory-cards-container");
+
+        container.innerHTML = "";
+
+        const cards = draft.cards || [];
+
+        for (const card of cards) {
+
+            addMemoryCard({
+                imagePath: card.image_path,
+                message: card.message
+            });
+
+        }
+
+        if (!cards.length) {
+            addMemoryCard();
+        }
+
+        isRestoringDraft = false;
+
+        setDraftStatus(
+            "Your saved draft has been restored successfully."
+        );
+
+        alert("Your saved draft has been restored!");
+
+    } catch (error) {
+
+        isRestoringDraft = false;
+
+        console.error("Draft restoration error:", error);
+
+        setDraftStatus("Could not restore your draft.");
+
+        alert("Could not restore your draft: " + error.message);
+
+    } finally {
+
+        button.disabled = false;
+
+    }
+
+}
+
+
+// ======================================================
 // BUILDER SUBMISSION
 // ======================================================
 
@@ -481,6 +1035,46 @@ function setupBuilderHandlers() {
         addMemoryCard();
     });
 
+
+    // SAVE DRAFT BUTTON
+
+    $("save-draft-btn").addEventListener("click", async () => {
+
+        const button = $("save-draft-btn");
+
+        button.disabled = true;
+
+        try {
+
+            await saveDraft(true);
+
+        } catch (error) {
+
+            console.error("Save draft error:", error);
+
+            setDraftStatus("Draft could not be saved.");
+
+            alert("Could not save your draft: " + error.message);
+
+        } finally {
+
+            button.disabled = false;
+
+        }
+
+    });
+
+
+    // RESTORE DRAFT BUTTON
+
+    $("restore-draft-btn").addEventListener("click", async () => {
+
+        await restoreDraft();
+
+    });
+
+
+    // CREATE SURPRISE
 
     $("surprise-form").addEventListener("submit", async (e) => {
 
@@ -499,8 +1093,6 @@ function setupBuilderHandlers() {
 
         const name = $("target-name").value.trim();
         const nickname = $("target-nickname").value.trim();
-
-        // ORIGINAL DATE OF BIRTH HANDLING RESTORED
 
         const dob = $("target-dob").value;
 
@@ -537,30 +1129,47 @@ function setupBuilderHandlers() {
 
                 const card = cardElements[i];
 
-                const file = card.querySelector(".slide-file").files[0];
+                const file =
+                    card.querySelector(".slide-file").files[0];
 
-                const message = card.querySelector(".slide-msg").value.trim();
+                const existingPath =
+                    card.dataset.existingImagePath || "";
 
-                if (!file) {
-                    throw new Error(`Please choose an image for card ${i + 1}.`);
+                const message =
+                    card.querySelector(".slide-msg").value.trim();
+
+                if (!file && !existingPath) {
+                    throw new Error(
+                        `Please choose an image for card ${i + 1}.`
+                    );
                 }
 
                 if (!message) {
-                    throw new Error(`Please enter a message for card ${i + 1}.`);
+                    throw new Error(
+                        `Please enter a message for card ${i + 1}.`
+                    );
                 }
 
-                if (file.size > 5 * 1024 * 1024) {
-                    throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+                if (file && file.size > 5 * 1024 * 1024) {
+                    throw new Error(
+                        `Image ${i + 1} exceeds the 5 MB limit.`
+                    );
                 }
 
-                cards.push({ file, message });
+                cards.push({
+                    file,
+                    existingPath,
+                    message
+                });
 
             }
 
             const unlockDate = new Date(boomTimeInput);
 
             if (Number.isNaN(unlockDate.getTime())) {
-                throw new Error("Please select a valid unlock date and time.");
+                throw new Error(
+                    "Please select a valid unlock date and time."
+                );
             }
 
             // 1. CREATE SURPRISE
@@ -585,18 +1194,40 @@ function setupBuilderHandlers() {
 
             createdSurpriseId = surprise.id;
 
-            // 2. UPLOAD PHOTOS
+            // 2. UPLOAD OR COPY PHOTOS
 
             const slideRecords = [];
 
             for (let i = 0; i < cards.length; i++) {
 
-                const imagePath = await uploadMemoryImage(
-                    cards[i].file,
-                    user.id,
-                    surprise.id,
-                    i
-                );
+                let imagePath;
+
+                if (cards[i].file) {
+
+                    imagePath = await uploadMemoryImage(
+                        cards[i].file,
+                        user.id,
+                        surprise.id,
+                        i
+                    );
+
+                } else {
+
+                    const { data: imageBlob, error: downloadError } =
+                        await supabaseClient.storage
+                            .from("surprise-photos")
+                            .download(cards[i].existingPath);
+
+                    if (downloadError) throw downloadError;
+
+                    imagePath = await uploadMemoryImage(
+                        imageBlob,
+                        user.id,
+                        surprise.id,
+                        i
+                    );
+
+                }
 
                 uploadedPaths.push(imagePath);
 
@@ -630,6 +1261,10 @@ function setupBuilderHandlers() {
             $("share-modal").scrollIntoView({
                 behavior: "smooth"
             });
+
+            // 5. REMOVE SAVED DRAFT AFTER SUCCESSFUL PUBLISHING
+
+            await deleteCurrentDraft();
 
             alert("Your surprise has been created successfully!");
 
@@ -683,11 +1318,69 @@ function setupBuilderHandlers() {
         } catch (error) {
 
             input.select();
+
             alert("Please copy the selected link manually.");
 
         }
 
     });
+
+}
+
+
+// ======================================================
+// DELETE CURRENT DRAFT AFTER PUBLISHING
+// ======================================================
+
+async function deleteCurrentDraft() {
+
+    if (!currentUserId) return;
+
+    const { data: draft, error: fetchError } =
+        await supabaseClient
+            .from("surprise_drafts")
+            .select("id, draft_data")
+            .eq("user_id", currentUserId)
+            .maybeSingle();
+
+    if (fetchError) {
+        console.error("Could not retrieve published draft:", fetchError);
+        return;
+    }
+
+    if (!draft) return;
+
+    const paths = (draft.draft_data?.cards || [])
+        .map(card => card.image_path)
+        .filter(Boolean);
+
+    if (paths.length) {
+
+        const { error: storageError } = await supabaseClient.storage
+            .from("surprise-photos")
+            .remove(paths);
+
+        if (storageError) {
+            console.error("Draft photo cleanup error:", storageError);
+        }
+
+    }
+
+    const { error: deleteError } = await supabaseClient
+        .from("surprise_drafts")
+        .delete()
+        .eq("user_id", currentUserId);
+
+    if (deleteError) {
+        console.error("Draft cleanup error:", deleteError);
+        return;
+    }
+
+    currentDraftId = null;
+
+    $("restore-draft-btn").classList.add("hidden");
+
+    setDraftStatus("Your surprise has been published.");
 
 }
 

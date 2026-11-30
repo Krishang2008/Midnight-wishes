@@ -256,25 +256,9 @@ function showBuilderView() {
 
     $("nav-greeting").innerText = `@${currentUser || "User"}`;
 
-    // Default target time: October 11, 00:00
-    const now = new Date();
-    const targetYear = now.getFullYear();
+    // COUNTDOWN DATE: NO DEFAULT DATE OR TIME
 
-    const defaultDate = new Date(
-        targetYear,
-        9,
-        11,
-        0,
-        0,
-        0
-    );
-
-    const offset = defaultDate.getTimezoneOffset() * 60000;
-
-    $("target-boom-time").value =
-        new Date(defaultDate.getTime() - offset)
-            .toISOString()
-            .slice(0, 16);
+    $("target-boom-time").value = "";
 
     const container = $("memory-cards-container");
 
@@ -515,35 +499,10 @@ function setupBuilderHandlers() {
 
         const name = $("target-name").value.trim();
         const nickname = $("target-nickname").value.trim();
+
+        // ORIGINAL DATE OF BIRTH HANDLING RESTORED
+
         const dob = $("target-dob").value;
-
-const dobParts = dobInput.split("/");
-
-if (dobParts.length !== 3) {
-    alert("Please enter Date of Birth in DD/MM/YY format.");
-    return;
-}
-
-const day = Number(dobParts[0]);
-const month = Number(dobParts[1]);
-const shortYear = Number(dobParts[2]);
-
-// Interpret 00–99 as 2000–2099
-const year = 2000 + shortYear;
-
-const dobDate = new Date(year, month - 1, day);
-
-if (
-    dobDate.getFullYear() !== year ||
-    dobDate.getMonth() !== month - 1 ||
-    dobDate.getDate() !== day ||
-    !/^\d{2}\/\d{2}\/\d{2}$/.test(dobInput)
-) {
-    alert("Please enter a valid date in DD/MM/YY format.");
-    return;
-}
-
-const dob = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
         const boomTimeInput = $("target-boom-time").value;
 
@@ -780,9 +739,6 @@ async function loadReceiverSurprise(shareToken) {
 
     try {
 
-        // First request: fetch safe recipient information.
-        // The Edge Function does not return private content while locked.
-
         const data = await requestSurpriseData();
 
         const surprise = data.surprise;
@@ -804,22 +760,15 @@ async function loadReceiverSurprise(shareToken) {
             slides: []
         };
 
-        // Show only safe recipient information before unlocking.
-
         $("recv-name-1").innerText = currentSurprise.name;
         $("recv-name-badge").innerText = currentSurprise.name;
         $("recv-nickname").innerText = currentSurprise.nickname;
 
         if (data.locked) {
 
-            // Content remains locked. Start the countdown.
-
             runCountdown(currentSurprise.boomTime);
 
         } else {
-
-            // Surprise has already unlocked.
-            // Load its private content immediately.
 
             await revealSurprise();
 
@@ -853,9 +802,6 @@ async function revealSurprise() {
 
     try {
 
-        // Ask the server for the content again.
-        // The server checks the actual current time before returning it.
-
         const data = await requestSurpriseData();
 
         if (data.locked) {
@@ -885,8 +831,6 @@ async function revealSurprise() {
             message: slide.message
         }));
 
-        // Display the unlocked content.
-
         $("recv-headline").innerText =
             currentSurprise.headline;
 
@@ -898,8 +842,6 @@ async function revealSurprise() {
 
         $("total-slides-num").innerText =
             currentSurprise.slides.length;
-
-        // Start the celebration only after content is loaded.
 
         triggerMidnightCelebration();
 
@@ -932,8 +874,6 @@ function runCountdown(targetTimestamp) {
     if (countdownTimer) {
         clearInterval(countdownTimer);
     }
-
-    // Update immediately, then every second.
 
     const updateCountdown = async () => {
 

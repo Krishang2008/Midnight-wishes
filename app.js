@@ -34,7 +34,40 @@ let isRestoringDraft = false;
 
 let isLoggingOut = false;
 
+// NEW: Tracks whether the current session is anonymous.
+let isGuestUser = false;
+
 const $ = (id) => document.getElementById(id);
+
+
+// ======================================================
+// SESSION USER HANDLER
+// ======================================================
+
+function applySessionUser(user) {
+
+    if (!user) {
+
+        currentUser = null;
+        currentUserId = null;
+        isGuestUser = false;
+
+        return;
+
+    }
+
+    currentUserId = user.id;
+
+    isGuestUser = (
+        user.is_anonymous === true ||
+        user.app_metadata?.provider === "anonymous"
+    );
+
+    currentUser = isGuestUser
+        ? "Guest"
+        : (user.email || "User");
+
+}
 
 
 // ======================================================
@@ -329,7 +362,6 @@ function showToast(message, type = "info", duration = 4500) {
 
 
 // Intercept existing alert() calls.
-// This ensures existing alert messages also appear as website notifications.
 
 window.alert = function(message) {
 
@@ -365,8 +397,6 @@ function setupCustomFormValidation() {
     const forms = document.querySelectorAll("form");
 
     forms.forEach((form) => {
-
-        // Disable browser-native validation popups.
 
         form.noValidate = true;
 
@@ -466,15 +496,13 @@ async function checkSession() {
 
     if (data.session) {
 
-        currentUser = data.session.user.email;
-        currentUserId = data.session.user.id;
+        applySessionUser(data.session.user);
 
         await showBuilderView();
 
     } else {
 
-        currentUser = null;
-        currentUserId = null;
+        applySessionUser(null);
 
         showAuthView();
 
@@ -638,6 +666,66 @@ function setupAuthHandlers() {
     });
 
 
+    // NEW: GUEST LOGIN USING SUPABASE ANONYMOUS AUTHENTICATION
+
+    const guestLoginButton = $("guest-login-btn");
+
+    if (guestLoginButton) {
+
+        guestLoginButton.addEventListener("click", async () => {
+
+            if (guestLoginButton.disabled) return;
+
+            guestLoginButton.disabled = true;
+            guestLoginButton.innerText = "Starting guest session...";
+
+            try {
+
+                const { data, error } =
+                    await supabaseClient.auth.signInAnonymously();
+
+                if (error) throw error;
+
+                if (!data.session || !data.session.user) {
+
+                    throw new Error(
+                        "Guest session could not be started. Please try again."
+                    );
+
+                }
+
+                applySessionUser(data.session.user);
+
+                await showBuilderView();
+
+                showToast(
+                    "You're now using Midnight Wishes as a guest. You can create and share surprises without creating an account.",
+                    "success",
+                    6000
+                );
+
+            } catch (error) {
+
+                console.error("Guest login error:", error);
+
+                showToast(
+                    "Guest login failed: " + error.message,
+                    "error",
+                    6000
+                );
+
+            } finally {
+
+                guestLoginButton.disabled = false;
+                guestLoginButton.innerText = "Continue as Guest";
+
+            }
+
+        });
+
+    }
+
+
     // FORGOT PASSWORD
 
     $("forgot-password-btn").addEventListener("click", () => {
@@ -791,7 +879,8 @@ function setupAuthHandlers() {
     });
 
 
-    // LOGOUT - SAVE DRAFT WITHOUT BLOCKING LOGOUT
+    // LOGOUT - REGISTERED USERS SAVE DRAFT.
+    // GUEST USERS LOG OUT WITHOUT SAVING A DRAFT.
 
     $("logout-btn").addEventListener("click", async () => {
 
@@ -802,12 +891,14 @@ function setupAuthHandlers() {
         isLoggingOut = true;
         button.disabled = true;
 
+        const wasGuest = isGuestUser;
+
         let draftSaved = true;
         let draftError = null;
 
         try {
 
-            if (currentUserId) {
+            if (currentUserId && !wasGuest) {
 
                 setDraftStatus("Saving your draft before logout...");
 
@@ -831,13 +922,20 @@ function setupAuthHandlers() {
 
             if (logoutError) throw logoutError;
 
-            currentUser = null;
-            currentUserId = null;
+            applySessionUser(null);
+
             currentDraftId = null;
 
             showAuthView();
 
-            if (!draftSaved) {
+            if (wasGuest) {
+
+                showToast(
+                    "Your guest session has ended. Thanks for using Midnight Wishes!",
+                    "success"
+                );
+
+            } else if (!draftSaved) {
 
                 showToast(
                     "You have been logged out, but your latest changes could not be saved. Reason: " +
@@ -888,8 +986,7 @@ function setupAuthHandlers() {
 
         if (event === "SIGNED_IN" && session) {
 
-            currentUser = session.user.email;
-            currentUserId = session.user.id;
+            applySessionUser(session.user);
 
             setTimeout(() => {
 
@@ -903,8 +1000,8 @@ function setupAuthHandlers() {
 
         if (event === "SIGNED_OUT") {
 
-            currentUser = null;
-            currentUserId = null;
+            applySessionUser(null);
+
             currentDraftId = null;
 
             showAuthView();
@@ -955,6 +1052,30 @@ async function showBuilderView() {
 
     $("nav-greeting").innerText = `@${currentUser || "User"}`;
 
+    // NEW: Hide draft controls for guests.
+
+    const draftControls = $("draft-controls");
+
+    if (draftControls) {
+
+        draftControls.classList.toggle("hidden", isGuestUser);
+
+    }
+
+    if (isGuestUser) {
+
+        currentDraftId = null;
+
+        setDraftStatus("");
+
+        const restoreButton = $("restore-draft-btn");
+
+        if (restoreButton) {
+            restoreButton.classList.add("hidden");
+        }
+
+    }
+
     const container = $("memory-cards-container");
 
     if (container.children.length === 0) {
@@ -986,6 +1107,29 @@ function setDraftStatus(message) {
 // ======================================================
 
 async function checkSavedDraft() {
+
+    // Guests cannot access saved drafts.
+
+    if (isGuestUser) {
+
+        currentDraftId = null;
+
+        const draftControls = $("draft-controls");
+        const restoreButton = $("restore-draft-btn");
+
+        if (draftControls) {
+            draftControls.classList.add("hidden");
+        }
+
+        if (restoreButton) {
+            restoreButton.classList.add("hidden");
+        }
+
+        setDraftStatus("");
+
+        return;
+
+    }
 
     if (!currentUserId) return;
 
@@ -1319,6 +1463,16 @@ async function uploadMemoryImage(file, userId, folderId, index) {
 
 async function saveDraft(showAlert = true) {
 
+    // Guests are not allowed to save drafts.
+
+    if (isGuestUser) {
+
+        throw new Error(
+            "Guest mode does not support saving drafts. Please create an account to save your work."
+        );
+
+    }
+
     const { data: sessionData, error: sessionError } =
         await supabaseClient.auth.getSession();
 
@@ -1460,6 +1614,17 @@ async function saveDraft(showAlert = true) {
 
 async function restoreDraft() {
 
+    if (isGuestUser) {
+
+        showToast(
+            "Guest mode does not support restoring drafts. Please log in with your account.",
+            "warning"
+        );
+
+        return;
+
+    }
+
     if (!currentUserId) {
 
         showToast("Please log in first.", "warning");
@@ -1591,6 +1756,17 @@ function setupBuilderHandlers() {
     // SAVE DRAFT BUTTON
 
     $("save-draft-btn").addEventListener("click", async () => {
+
+        if (isGuestUser) {
+
+            showToast(
+                "Guest mode does not support saving drafts. Create an account to save your work.",
+                "warning"
+            );
+
+            return;
+
+        }
 
         const button = $("save-draft-btn");
 
@@ -1848,7 +2024,8 @@ function setupBuilderHandlers() {
                 behavior: "smooth"
             });
 
-            // 5. REMOVE SAVED DRAFT AFTER SUCCESSFUL PUBLISHING
+            // 5. REMOVE SAVED DRAFT AFTER SUCCESSFUL PUBLISHING.
+            // For guests, this function safely returns without querying drafts.
 
             await deleteCurrentDraft();
 
@@ -1934,6 +2111,10 @@ function setupBuilderHandlers() {
 // ======================================================
 
 async function deleteCurrentDraft() {
+
+    // Guests have no drafts to delete.
+
+    if (isGuestUser) return;
 
     if (!currentUserId) return;
 

@@ -515,7 +515,7 @@ function setupBuilderHandlers() {
 
         const name = $("target-name").value.trim();
         const nickname = $("target-nickname").value.trim();
-        const dobInput = $("target-dob").value.trim();
+        const dob = $("target-dob").value;
 
 const dobParts = dobInput.split("/");
 

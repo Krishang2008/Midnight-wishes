@@ -648,18 +648,18 @@ textarea:focus {
 
 .recipient-badge {
     position: absolute;
-    top: -15px;
+    top: -17px;
     left: 50%;
     transform: translateX(-50%);
     background: #190f1d;
-    border: 1px solid rgba(255, 182, 193, 0.4);
+    border: 1px solid rgba(255, 182, 193, 0.5);
     color: #ffc2d1;
-    font-size: 0.78rem;
+    font-size: 0.85rem;
     font-weight: 600;
-    letter-spacing: 0.8px;
+    letter-spacing: 1px;
     text-transform: uppercase;
-    padding: 4px 16px;
-    border-radius: 999px;
+    padding: 6px 20px;
+    border-radius: 5px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     z-index: 10;
     white-space: nowrap;

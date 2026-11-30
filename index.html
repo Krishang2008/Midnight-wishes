@@ -8,10 +8,8 @@
 
     <link rel="stylesheet" href="style.css" />
 
-    <!-- Canvas Confetti -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 
-    <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com">
     <link
@@ -22,16 +20,10 @@
 
 <body id="app-body">
 
-    <!-- Ambient Background -->
     <div id="ambient-bg" class="ambient-glow"></div>
-
-    <!-- Star Shower Canvas -->
     <canvas id="star-canvas" class="star-canvas hidden"></canvas>
-
-    <!-- Falling Items -->
     <div id="falling-items-container" class="falling-container pointer-events-none"></div>
 
-    <!-- NAVIGATION -->
     <header class="top-nav" id="main-nav">
         <div class="logo">midnight<span>wishes</span></div>
 
@@ -41,7 +33,7 @@
         </div>
     </header>
 
-    <!-- ================= 1. AUTH SCREEN ================= -->
+    <!-- AUTH SCREEN -->
     <main id="auth-screen" class="view-screen active">
 
         <div class="minimal-card auth-box">
@@ -54,24 +46,17 @@
                 Design a private, time-locked midnight reveal for the people you cherish.
             </p>
 
-            <!-- LOGIN / SIGNUP PANEL -->
             <section id="login-panel">
 
                 <div class="auth-tabs">
-                    <button type="button" id="tab-login" class="tab-btn active">
-                        Log in
-                    </button>
-
-                    <button type="button" id="tab-signup" class="tab-btn">
-                        Create account
-                    </button>
+                    <button type="button" id="tab-login" class="tab-btn active">Log in</button>
+                    <button type="button" id="tab-signup" class="tab-btn">Create account</button>
                 </div>
 
                 <form id="auth-form">
 
                     <div class="input-field">
                         <label for="email">Email Address</label>
-
                         <input
                             type="email"
                             id="email"
@@ -83,7 +68,6 @@
 
                     <div class="input-field">
                         <label for="password">Password</label>
-
                         <input
                             type="password"
                             id="password"
@@ -95,20 +79,12 @@
                     </div>
 
                     <div class="forgot-password-row">
-                        <button
-                            type="button"
-                            id="forgot-password-btn"
-                            class="text-link"
-                        >
+                        <button type="button" id="forgot-password-btn" class="text-link">
                             Forgot Password?
                         </button>
                     </div>
 
-                    <button
-                        type="submit"
-                        id="auth-submit-btn"
-                        class="btn btn-dark w-100"
-                    >
+                    <button type="submit" id="auth-submit-btn" class="btn btn-dark w-100">
                         Continue →
                     </button>
 
@@ -126,6 +102,23 @@
                     Continue with Google
                 </button>
 
+                <!-- GUEST LOGIN -->
+                <div class="auth-divider">
+                    <span>OR</span>
+                </div>
+
+                <button
+                    type="button"
+                    id="guest-login-btn"
+                    class="btn btn-secondary w-100"
+                >
+                    Continue as Guest
+                </button>
+
+                <p class="subtitle" style="font-size: 0.8rem; margin-top: 10px;">
+                    Guest mode does not support saving or restoring drafts.
+                </p>
+
                 <p
                     id="auth-message"
                     class="subtitle"
@@ -135,7 +128,7 @@
 
             </section>
 
-            <!-- FORGOT PASSWORD PANEL -->
+            <!-- FORGOT PASSWORD -->
             <section id="reset-password-panel" class="hidden">
 
                 <h2 class="serif-title">Reset Password</h2>
@@ -148,7 +141,6 @@
 
                     <div class="input-field">
                         <label for="reset-email">Email Address</label>
-
                         <input
                             type="email"
                             id="reset-email"
@@ -168,37 +160,25 @@
 
                 </form>
 
-                <button
-                    type="button"
-                    id="back-to-login-btn"
-                    class="text-link back-link"
-                >
+                <button type="button" id="back-to-login-btn" class="text-link back-link">
                     ← Back to Login
                 </button>
 
-                <p
-                    id="reset-password-message"
-                    class="subtitle"
-                    role="status"
-                    aria-live="polite"
-                ></p>
+                <p id="reset-password-message" class="subtitle" role="status" aria-live="polite"></p>
 
             </section>
 
-            <!-- SET NEW PASSWORD PANEL -->
+            <!-- NEW PASSWORD -->
             <section id="new-password-panel" class="hidden">
 
                 <h2 class="serif-title">Choose a New Password</h2>
 
-                <p class="subtitle">
-                    Enter your new password below.
-                </p>
+                <p class="subtitle">Enter your new password below.</p>
 
                 <form id="update-password-form">
 
                     <div class="input-field">
                         <label for="new-password">New Password</label>
-
                         <input
                             type="password"
                             id="new-password"
@@ -211,7 +191,6 @@
 
                     <div class="input-field">
                         <label for="confirm-new-password">Confirm New Password</label>
-
                         <input
                             type="password"
                             id="confirm-new-password"
@@ -222,22 +201,13 @@
                         />
                     </div>
 
-                    <button
-                        type="submit"
-                        id="update-password-btn"
-                        class="btn btn-dark w-100"
-                    >
+                    <button type="submit" id="update-password-btn" class="btn btn-dark w-100">
                         Update Password →
                     </button>
 
                 </form>
 
-                <p
-                    id="update-password-message"
-                    class="subtitle"
-                    role="status"
-                    aria-live="polite"
-                ></p>
+                <p id="update-password-message" class="subtitle" role="status" aria-live="polite"></p>
 
             </section>
 
@@ -250,15 +220,13 @@
 
     </main>
 
-    <!-- ================= 2. BUILDER SCREEN ================= -->
+    <!-- BUILDER SCREEN -->
     <main id="builder-screen" class="view-screen hidden">
 
         <div class="minimal-card builder-box">
 
             <div class="tag">Workspace</div>
-
             <h2 class="serif-title">Craft Here</h2>
-
             <p class="subtitle">Set everything that you want here. 🔖</p>
 
             <form id="surprise-form">
@@ -267,22 +235,12 @@
 
                     <div class="input-field">
                         <label for="target-name">Birthday Person's Name</label>
-                        <input
-                            type="text"
-                            id="target-name"
-                            placeholder="Name"
-                            required
-                        />
+                        <input type="text" id="target-name" placeholder="Name" required />
                     </div>
 
                     <div class="input-field">
                         <label for="target-nickname">Nickname / Pet Name</label>
-                        <input
-                            type="text"
-                            id="target-nickname"
-                            placeholder="Nickname"
-                            required
-                        />
+                        <input type="text" id="target-nickname" placeholder="Nickname" required />
                     </div>
 
                 </div>
@@ -291,30 +249,20 @@
 
                     <div class="input-field">
                         <label for="target-dob">Date of Birth</label>
-                        <input
-                            type="date"
-                            id="target-dob"
-                            required
-                        />
+                        <input type="date" id="target-dob" required />
                     </div>
 
                     <div class="input-field">
                         <label for="target-boom-time">Countdown Unlock Timestamp</label>
-                        <input
-                            type="datetime-local"
-                            id="target-boom-time"
-                            required
-                        />
+                        <input type="datetime-local" id="target-boom-time" required />
                     </div>
 
                 </div>
 
-                <!-- Custom Greeting Headline -->
                 <div class="input-field">
                     <label for="custom-headline">
                         How would you like to wish them? (Headline)
                     </label>
-
                     <input
                         type="text"
                         id="custom-headline"
@@ -323,10 +271,8 @@
                     />
                 </div>
 
-                <!-- Custom Message -->
                 <div class="input-field">
                     <label for="custom-midnight-sub">Under headline content</label>
-
                     <input
                         type="text"
                         id="custom-midnight-sub"
@@ -335,10 +281,8 @@
                     />
                 </div>
 
-                <!-- Final Wish -->
                 <div class="input-field">
                     <label for="custom-final-wish">Final Closing Wish (Outro Card)</label>
-
                     <textarea
                         id="custom-final-wish"
                         rows="2"
@@ -347,21 +291,14 @@
                     ></textarea>
                 </div>
 
-                <!-- Dynamic Memory Cards -->
                 <div class="section-divider">
                     <span>Add Cards</span>
                 </div>
 
-                <div id="memory-cards-container" class="cards-list">
-                    <!-- Dynamic Cards will be rendered here -->
-                </div>
+                <div id="memory-cards-container" class="cards-list"></div>
 
                 <div class="add-memory-bar">
-                    <button
-                        type="button"
-                        id="add-memory-btn"
-                        class="btn btn-secondary"
-                    >
+                    <button type="button" id="add-memory-btn" class="btn btn-secondary">
                         + Add Another Card
                     </button>
                 </div>
@@ -369,11 +306,7 @@
                 <!-- DRAFT CONTROLS -->
                 <div id="draft-controls" class="draft-controls">
 
-                    <button
-                        type="button"
-                        id="save-draft-btn"
-                        class="btn btn-secondary w-100"
-                    >
+                    <button type="button" id="save-draft-btn" class="btn btn-secondary w-100">
                         Save Draft
                     </button>
 
@@ -385,12 +318,7 @@
                         Restore Saved Draft
                     </button>
 
-                    <p
-                        id="draft-status"
-                        class="subtitle"
-                        role="status"
-                        aria-live="polite"
-                    ></p>
+                    <p id="draft-status" class="subtitle" role="status" aria-live="polite"></p>
 
                 </div>
 
@@ -400,7 +328,6 @@
 
             </form>
 
-            <!-- Share Box -->
             <div id="share-modal" class="share-box hidden">
 
                 <h4>Link Ready to Send</h4>
@@ -413,11 +340,7 @@
 
                     <input type="text" id="generated-link" readonly />
 
-                    <button
-                        type="button"
-                        id="copy-link-btn"
-                        class="btn btn-accent"
-                    >
+                    <button type="button" id="copy-link-btn" class="btn btn-accent">
                         Copy Link
                     </button>
 
@@ -434,9 +357,7 @@
 
     </main>
 
-    <!-- ================= 3. RECEIVER EXPERIENCE ================= -->
-
-    <!-- A: Quiet Countdown -->
+    <!-- RECEIVER COUNTDOWN -->
     <main id="receiver-countdown" class="view-screen hidden">
 
         <div class="minimal-card text-center countdown-card">
@@ -476,7 +397,7 @@
 
     </main>
 
-    <!-- B: Midnight Popup Celebration -->
+    <!-- CELEBRATION -->
     <div id="boom-modal" class="modal-backdrop hidden">
 
         <div class="minimal-card modal-sheet text-center relative-box">
@@ -488,14 +409,9 @@
             <div class="floating-icons">✨ 🎂 🎈</div>
 
             <h1 id="recv-headline" class="serif-title modal-heading"></h1>
-
             <p id="recv-midnight-sub" class="modal-p"></p>
 
-            <button
-                id="boom-start-btn"
-                class="btn btn-dark hidden fade-in"
-                type="button"
-            >
+            <button id="boom-start-btn" class="btn btn-dark hidden fade-in" type="button">
                 Continue
             </button>
 
@@ -503,7 +419,7 @@
 
     </div>
 
-    <!-- C1: Cat & Chocolate Interlude -->
+    <!-- CAT INTERLUDE -->
     <div id="cat-interlude-modal" class="modal-backdrop hidden">
 
         <div class="minimal-card modal-sheet text-center cat-card">
@@ -517,19 +433,13 @@
                 />
             </div>
 
-            <h2 class="serif-title cat-title">
-                A sweet treat for you...
-            </h2>
+            <h2 class="serif-title cat-title">A sweet treat for you...</h2>
 
             <p class="cat-message">
                 "Enjoy your day! Have some chocolate and endless smiles today." 🐾
             </p>
 
-            <button
-                id="cat-continue-btn"
-                class="btn btn-dark fade-in"
-                type="button"
-            >
+            <button id="cat-continue-btn" class="btn btn-dark fade-in" type="button">
                 Next Surprise 🌸
             </button>
 
@@ -537,7 +447,7 @@
 
     </div>
 
-    <!-- C2: Cat & Flowers Interlude -->
+    <!-- FLOWER INTERLUDE -->
     <div id="cat-flower-modal" class="modal-backdrop hidden">
 
         <div class="minimal-card modal-sheet text-center cat-card">
@@ -551,19 +461,13 @@
                 />
             </div>
 
-            <h2 class="serif-title cat-title">
-                Some fresh flowers for you...
-            </h2>
+            <h2 class="serif-title cat-title">Some fresh flowers for you...</h2>
 
             <p class="cat-message">
                 "Wishing you a day as lovely, fragrant, and bright as these blooms." 🌸
             </p>
 
-            <button
-                id="cat-flower-continue-btn"
-                class="btn btn-dark fade-in"
-                type="button"
-            >
+            <button id="cat-flower-continue-btn" class="btn btn-dark fade-in" type="button">
                 Unwrap Memories 💖
             </button>
 
@@ -571,7 +475,7 @@
 
     </div>
 
-    <!-- D: Sequential Memory Cards -->
+    <!-- MEMORY GALLERY -->
     <main id="receiver-slides" class="view-screen hidden">
 
         <div class="minimal-card gallery-card text-center">
@@ -589,11 +493,7 @@
 
             <p id="active-slide-text" class="narrative-text"></p>
 
-            <button
-                id="slide-next-btn"
-                class="btn btn-dark hidden fade-in"
-                type="button"
-            >
+            <button id="slide-next-btn" class="btn btn-dark hidden fade-in" type="button">
                 Turn The Page →
             </button>
 
@@ -601,7 +501,7 @@
 
     </main>
 
-    <!-- E: Gift-Wrapped Outro -->
+    <!-- FINAL OUTRO -->
     <div id="receiver-outro" class="modal-backdrop hidden">
 
         <div class="minimal-card modal-sheet text-center outro-card">
@@ -616,23 +516,16 @@
             </p>
 
             <div class="ribbon-footer">
-
                 <div class="ribbon-line"></div>
-
                 <span>sealed with all my love</span>
-
                 <div class="ribbon-line"></div>
-
             </div>
 
         </div>
 
     </div>
 
-    <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-    <!-- Application Logic -->
     <script src="app.js"></script>
 
 </body>

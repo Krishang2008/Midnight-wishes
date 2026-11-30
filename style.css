@@ -906,3 +906,153 @@ textarea:focus {
         font-size: 0.88rem;
     }
 }
+
+/* ======================================================
+   PASSWORD RESET STYLING
+====================================================== */
+
+/* Forgot Password link */
+.forgot-password-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: -10px;
+    margin-bottom: 2px;
+}
+
+.text-link {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.text-link:hover {
+    opacity: 0.7;
+    text-decoration: underline;
+}
+
+.back-link {
+    display: block;
+    margin: 22px auto 0;
+}
+
+/* Password reset forms */
+#reset-password-form,
+#update-password-form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+#reset-password-form .input-field,
+#update-password-form .input-field {
+    margin-bottom: 0;
+}
+
+#reset-password-submit-btn,
+#update-password-btn {
+    min-height: 53px;
+}
+
+/* Password reset feedback */
+#reset-password-message,
+#update-password-message {
+    margin: 18px 0 0;
+    font-size: 0.83rem;
+    line-height: 1.6;
+    text-align: center;
+}
+
+/* Reset panel heading */
+#reset-password-panel .serif-title,
+#new-password-panel .serif-title {
+    font-size: 2.3rem;
+    margin-bottom: 12px;
+}
+
+#reset-password-panel .subtitle,
+#new-password-panel .subtitle {
+    margin-bottom: 25px;
+}
+
+
+/* ======================================================
+   SAVED DRAFT STYLING
+====================================================== */
+
+.draft-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 10px 0 25px;
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.025);
+}
+
+.draft-controls .btn {
+    min-height: 48px;
+}
+
+#draft-status {
+    margin: 3px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    text-align: center;
+}
+
+#draft-status:empty {
+    display: none;
+}
+
+
+/* ======================================================
+   BUTTON INTERACTION STATES
+====================================================== */
+
+.btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.text-link:focus-visible,
+.btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+}
+
+
+/* ======================================================
+   RESPONSIVE PASSWORD AND DRAFT STYLING
+====================================================== */
+
+@media (max-width: 650px) {
+
+    #reset-password-panel .serif-title,
+    #new-password-panel .serif-title {
+        font-size: 2rem;
+    }
+
+    .draft-controls {
+        padding: 16px;
+    }
+
+}
+
+@media (max-width: 380px) {
+
+    .forgot-password-row {
+        margin-top: -7px;
+    }
+
+    .text-link {
+        font-size: 0.78rem;
+    }
+
+}
+

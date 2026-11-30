@@ -515,7 +515,35 @@ function setupBuilderHandlers() {
 
         const name = $("target-name").value.trim();
         const nickname = $("target-nickname").value.trim();
-        const dob = $("target-dob").value;
+        const dobInput = $("target-dob").value.trim();
+
+const dobParts = dobInput.split("/");
+
+if (dobParts.length !== 3) {
+    alert("Please enter Date of Birth in DD/MM/YY format.");
+    return;
+}
+
+const day = Number(dobParts[0]);
+const month = Number(dobParts[1]);
+const shortYear = Number(dobParts[2]);
+
+// Interpret 00–99 as 2000–2099
+const year = 2000 + shortYear;
+
+const dobDate = new Date(year, month - 1, day);
+
+if (
+    dobDate.getFullYear() !== year ||
+    dobDate.getMonth() !== month - 1 ||
+    dobDate.getDate() !== day ||
+    !/^\d{2}\/\d{2}\/\d{2}$/.test(dobInput)
+) {
+    alert("Please enter a valid date in DD/MM/YY format.");
+    return;
+}
+
+const dob = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
         const boomTimeInput = $("target-boom-time").value;
 

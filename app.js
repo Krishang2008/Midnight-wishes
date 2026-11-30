@@ -26,6 +26,9 @@ let isSignUpMode = false;
 let activeFallingInterval = null;
 let activeFallingTimeout = null;
 
+let currentShareToken = null;
+let isRevealing = false;
+
 const $ = (id) => document.getElementById(id);
 
 
@@ -273,7 +276,6 @@ function showBuilderView() {
             .toISOString()
             .slice(0, 16);
 
-    // Initialize with one memory card
     const container = $("memory-cards-container");
 
     if (container.children.length === 0) {
@@ -542,7 +544,6 @@ function setupBuilderHandlers() {
 
         try {
 
-            // Validate cards
             const cards = [];
 
             for (let i = 0; i < cardElements.length; i++) {
@@ -575,7 +576,7 @@ function setupBuilderHandlers() {
                 throw new Error("Please select a valid unlock date and time.");
             }
 
-            // 1. CREATE SURPRISE DATABASE RECORD
+            // 1. CREATE SURPRISE
 
             const { data: surprise, error: surpriseError } =
                 await supabaseClient
@@ -597,7 +598,7 @@ function setupBuilderHandlers() {
 
             createdSurpriseId = surprise.id;
 
-            // 2. UPLOAD PHOTOS AND PREPARE SLIDES
+            // 2. UPLOAD PHOTOS
 
             const slideRecords = [];
 
@@ -621,7 +622,7 @@ function setupBuilderHandlers() {
 
             }
 
-            // 3. SAVE SLIDES IN DATABASE
+            // 3. SAVE SLIDES
 
             const { error: slidesError } =
                 await supabaseClient
@@ -630,7 +631,7 @@ function setupBuilderHandlers() {
 
             if (slidesError) throw slidesError;
 
-            // 4. GENERATE SHARE LINK USING SHARE TOKEN
+            // 4. GENERATE SHARE LINK
 
             const link =
                 `${window.location.origin}${window.location.pathname}?id=${encodeURIComponent(surprise.share_token)}`;
@@ -649,7 +650,6 @@ function setupBuilderHandlers() {
 
             console.error("Surprise creation error:", error);
 
-            // Clean up incomplete records and uploaded photos
             if (createdSurpriseId) {
 
                 if (uploadedPaths.length > 0) {
@@ -706,7 +706,33 @@ function setupBuilderHandlers() {
 
 
 // ======================================================
-// RECEIVER EXPERIENCE
+// RECEIVER: FETCH DATA FROM EDGE FUNCTION
+// ======================================================
+
+async function requestSurpriseData() {
+
+    const { data, error } = await supabaseClient.functions.invoke(
+        "get-surprise",
+        {
+            body: {
+                share_token: currentShareToken
+            }
+        }
+    );
+
+    if (error) throw error;
+
+    if (!data || !data.surprise) {
+        throw new Error("Surprise not found or link has expired.");
+    }
+
+    return data;
+
+}
+
+
+// ======================================================
+// RECEIVER: INITIAL LOAD
 // ======================================================
 
 async function loadReceiverSurprise(shareToken) {
@@ -722,65 +748,54 @@ async function loadReceiverSurprise(shareToken) {
 
     $("ambient-bg").classList.add("receiver-pink-theme");
 
+    currentShareToken = shareToken;
+
     try {
 
-        // Recipient data is fetched through a secure Edge Function.
-        // This avoids making the database or private photo bucket public.
+        // First request: fetch safe recipient information.
+        // The Edge Function does not return private content while locked.
 
-        const { data, error } = await supabaseClient.functions.invoke(
-            "get-surprise",
-            {
-                body: {
-                    share_token: shareToken
-                }
-            }
-        );
-
-        if (error) throw error;
-
-        if (!data || !data.surprise) {
-            throw new Error("Surprise not found or link has expired.");
-        }
+        const data = await requestSurpriseData();
 
         const surprise = data.surprise;
 
-        const slides = data.slides || [];
+        const boomTime = new Date(surprise.unlock_at).getTime();
+
+        if (!Number.isFinite(boomTime)) {
+            throw new Error("Invalid surprise unlock time.");
+        }
 
         currentSurprise = {
             name: surprise.recipient_name,
-            nickname: surprise.nickname,
+            nickname: surprise.nickname || "",
             dob: surprise.recipient_birthday,
-            boomTime: new Date(surprise.unlock_at).getTime(),
-            headline: surprise.headline,
-            midnightSub: surprise.midnight_sub,
-            finalWish: surprise.final_wish,
-            slides: slides.map((slide) => ({
-                image: slide.image_url,
-                message: slide.message
-            }))
+            boomTime: boomTime,
+            headline: null,
+            midnightSub: null,
+            finalWish: null,
+            slides: []
         };
 
-        if (!currentSurprise.slides.length) {
-            throw new Error("No memory cards were found.");
-        }
+        // Show only safe recipient information before unlocking.
 
         $("recv-name-1").innerText = currentSurprise.name;
         $("recv-name-badge").innerText = currentSurprise.name;
         $("recv-nickname").innerText = currentSurprise.nickname;
 
-        $("recv-headline").innerText =
-            currentSurprise.headline || "Happy Birthday";
+        if (data.locked) {
 
-        $("recv-midnight-sub").innerText =
-            currentSurprise.midnightSub || "";
+            // Content remains locked. Start the countdown.
 
-        $("recv-final-wish").innerText =
-            `"${currentSurprise.finalWish || ""}"`;
+            runCountdown(currentSurprise.boomTime);
 
-        $("total-slides-num").innerText =
-            currentSurprise.slides.length;
+        } else {
 
-        runCountdown(currentSurprise.boomTime);
+            // Surprise has already unlocked.
+            // Load its private content immediately.
+
+            await revealSurprise();
+
+        }
 
     } catch (error) {
 
@@ -799,6 +814,86 @@ async function loadReceiverSurprise(shareToken) {
 
 
 // ======================================================
+// RECEIVER: LOAD CONTENT AFTER UNLOCK
+// ======================================================
+
+async function revealSurprise() {
+
+    if (isRevealing) return;
+
+    isRevealing = true;
+
+    try {
+
+        // Ask the server for the content again.
+        // The server checks the actual current time before returning it.
+
+        const data = await requestSurpriseData();
+
+        if (data.locked) {
+            throw new Error(
+                "The surprise is not unlocked yet. Please wait a moment."
+            );
+        }
+
+        const surprise = data.surprise;
+        const slides = data.slides || [];
+
+        if (!slides.length) {
+            throw new Error("No memory cards were found.");
+        }
+
+        currentSurprise.headline =
+            surprise.headline || "Happy Birthday";
+
+        currentSurprise.midnightSub =
+            surprise.midnight_sub || "";
+
+        currentSurprise.finalWish =
+            surprise.final_wish || "";
+
+        currentSurprise.slides = slides.map((slide) => ({
+            image: slide.image_url,
+            message: slide.message
+        }));
+
+        // Display the unlocked content.
+
+        $("recv-headline").innerText =
+            currentSurprise.headline;
+
+        $("recv-midnight-sub").innerText =
+            currentSurprise.midnightSub;
+
+        $("recv-final-wish").innerText =
+            `"${currentSurprise.finalWish}"`;
+
+        $("total-slides-num").innerText =
+            currentSurprise.slides.length;
+
+        // Start the celebration only after content is loaded.
+
+        triggerMidnightCelebration();
+
+    } catch (error) {
+
+        console.error("Reveal error:", error);
+
+        alert(
+            "The surprise could not be unlocked. " +
+            "Please refresh the page and try again."
+        );
+
+    } finally {
+
+        isRevealing = false;
+
+    }
+
+}
+
+
+// ======================================================
 // COUNTDOWN
 // ======================================================
 
@@ -810,7 +905,9 @@ function runCountdown(targetTimestamp) {
         clearInterval(countdownTimer);
     }
 
-    countdownTimer = setInterval(() => {
+    // Update immediately, then every second.
+
+    const updateCountdown = async () => {
 
         const now = Date.now();
 
@@ -823,36 +920,40 @@ function runCountdown(targetTimestamp) {
 
             $("receiver-countdown").classList.add("hidden");
 
-            triggerMidnightCelebration();
+            await revealSurprise();
 
-        } else {
-
-            const h = Math.floor(
-                (diff % (1000 * 60 * 60 * 24)) /
-                (1000 * 60 * 60)
-            );
-
-            const m = Math.floor(
-                (diff % (1000 * 60 * 60)) /
-                (1000 * 60)
-            );
-
-            const s = Math.floor(
-                (diff % (1000 * 60)) / 1000
-            );
-
-            $("t-hours").innerText =
-                String(h).padStart(2, "0");
-
-            $("t-mins").innerText =
-                String(m).padStart(2, "0");
-
-            $("t-secs").innerText =
-                String(s).padStart(2, "0");
+            return;
 
         }
 
-    }, 1000);
+        const h = Math.floor(
+            (diff % (1000 * 60 * 60 * 24)) /
+            (1000 * 60 * 60)
+        );
+
+        const m = Math.floor(
+            (diff % (1000 * 60 * 60)) /
+            (1000 * 60)
+        );
+
+        const s = Math.floor(
+            (diff % (1000 * 60)) / 1000
+        );
+
+        $("t-hours").innerText =
+            String(h).padStart(2, "0");
+
+        $("t-mins").innerText =
+            String(m).padStart(2, "0");
+
+        $("t-secs").innerText =
+            String(s).padStart(2, "0");
+
+    };
+
+    updateCountdown();
+
+    countdownTimer = setInterval(updateCountdown, 1000);
 
 }
 

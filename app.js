@@ -32,11 +32,390 @@ let isRevealing = false;
 let currentDraftId = null;
 let isRestoringDraft = false;
 
-
-// Prevent duplicate logout operations.
 let isLoggingOut = false;
 
 const $ = (id) => document.getElementById(id);
+
+
+// ======================================================
+// CUSTOM MIDNIGHT WISHES NOTIFICATIONS
+// ======================================================
+
+function setupNotificationSystem() {
+
+    if (document.getElementById("mw-toast-container")) return;
+
+    const style = document.createElement("style");
+
+    style.textContent = `
+        #mw-toast-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: min(390px, calc(100vw - 32px));
+            pointer-events: none;
+        }
+
+        .mw-toast {
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            gap: 13px;
+            padding: 16px 18px;
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 15px;
+            background: rgba(19,19,25,0.94);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            box-shadow: 0 15px 45px rgba(0,0,0,0.42);
+            color: #f4f4f7;
+            font-family: var(--font-sans, Arial, sans-serif);
+            pointer-events: auto;
+            overflow: hidden;
+            opacity: 0;
+            transform: translateX(35px);
+            animation: mwToastIn 0.35s ease forwards;
+        }
+
+        .mw-toast::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: var(--mw-toast-color, #f0c38f);
+        }
+
+        .mw-toast.success {
+            --mw-toast-color: #8ed9aa;
+        }
+
+        .mw-toast.error {
+            --mw-toast-color: #ff8585;
+        }
+
+        .mw-toast.warning {
+            --mw-toast-color: #f0c38f;
+        }
+
+        .mw-toast.info {
+            --mw-toast-color: #a9baff;
+        }
+
+        .mw-toast-icon {
+            flex-shrink: 0;
+            width: 29px;
+            height: 29px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.07);
+            color: var(--mw-toast-color);
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .mw-toast-content {
+            flex: 1;
+            min-width: 0;
+            padding-top: 2px;
+        }
+
+        .mw-toast-title {
+            font-size: 0.86rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #ffffff;
+        }
+
+        .mw-toast-message {
+            font-size: 0.79rem;
+            line-height: 1.55;
+            color: #b8b8c4;
+            overflow-wrap: anywhere;
+            white-space: pre-line;
+        }
+
+        .mw-toast-close {
+            flex-shrink: 0;
+            background: none;
+            border: none;
+            color: #858591;
+            font-size: 19px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 2px;
+        }
+
+        .mw-toast-close:hover {
+            color: #ffffff;
+        }
+
+        .mw-toast-progress {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 2px;
+            width: 100%;
+            background: var(--mw-toast-color);
+            opacity: 0.55;
+            transform-origin: left;
+            animation: mwToastProgress var(--mw-toast-duration, 4.5s) linear forwards;
+        }
+
+        .mw-toast.mw-toast-out {
+            animation: mwToastOut 0.28s ease forwards;
+        }
+
+        @keyframes mwToastIn {
+            from {
+                opacity: 0;
+                transform: translateX(35px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes mwToastOut {
+            from {
+                opacity: 1;
+                transform: translateX(0);
+            }
+            to {
+                opacity: 0;
+                transform: translateX(25px);
+            }
+        }
+
+        @keyframes mwToastProgress {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+
+        @media (max-width: 600px) {
+            #mw-toast-container {
+                top: 14px;
+                right: 16px;
+                width: calc(100vw - 32px);
+            }
+
+            .mw-toast {
+                padding: 14px 15px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .mw-toast,
+            .mw-toast-progress {
+                animation-duration: 0.01ms !important;
+            }
+        }
+    `;
+
+    document.head.appendChild(style);
+
+    const container = document.createElement("div");
+
+    container.id = "mw-toast-container";
+    container.setAttribute("aria-live", "polite");
+    container.setAttribute("aria-relevant", "additions");
+
+    document.body.appendChild(container);
+
+}
+
+
+// Main notification function
+
+function showToast(message, type = "info", duration = 4500) {
+
+    setupNotificationSystem();
+
+    const container = $("mw-toast-container");
+
+    const settings = {
+        success: {
+            icon: "✓",
+            title: "Success"
+        },
+        error: {
+            icon: "!",
+            title: "Something went wrong"
+        },
+        warning: {
+            icon: "!",
+            title: "Attention"
+        },
+        info: {
+            icon: "✦",
+            title: "Midnight Wishes"
+        }
+    };
+
+    const selected = settings[type] || settings.info;
+
+    const toast = document.createElement("div");
+
+    toast.className = `mw-toast ${type}`;
+
+    toast.style.setProperty(
+        "--mw-toast-duration",
+        `${duration}ms`
+    );
+
+    const icon = document.createElement("div");
+    icon.className = "mw-toast-icon";
+    icon.textContent = selected.icon;
+
+    const content = document.createElement("div");
+    content.className = "mw-toast-content";
+
+    const title = document.createElement("div");
+    title.className = "mw-toast-title";
+    title.textContent = selected.title;
+
+    const text = document.createElement("div");
+    text.className = "mw-toast-message";
+    text.textContent = String(message);
+
+    content.appendChild(title);
+    content.appendChild(text);
+
+    const closeButton = document.createElement("button");
+    closeButton.className = "mw-toast-close";
+    closeButton.type = "button";
+    closeButton.textContent = "×";
+    closeButton.setAttribute("aria-label", "Dismiss notification");
+
+    const progress = document.createElement("div");
+    progress.className = "mw-toast-progress";
+
+    toast.appendChild(icon);
+    toast.appendChild(content);
+    toast.appendChild(closeButton);
+    toast.appendChild(progress);
+
+    container.appendChild(toast);
+
+    let dismissed = false;
+
+    const dismiss = () => {
+
+        if (dismissed) return;
+
+        dismissed = true;
+
+        toast.classList.add("mw-toast-out");
+
+        setTimeout(() => {
+            toast.remove();
+        }, 300);
+
+    };
+
+    closeButton.addEventListener("click", dismiss);
+
+    setTimeout(dismiss, duration);
+
+}
+
+
+// Intercept existing alert() calls.
+// This ensures existing alert messages also appear as website notifications.
+
+window.alert = function(message) {
+
+    const text = String(message);
+
+    let type = "info";
+
+    if (
+        /successfully|successful|copied|saved|restored|logged out/i.test(text)
+    ) {
+        type = "success";
+    } else if (
+        /could not|failed|error|unable|invalid|expired|not found/i.test(text)
+    ) {
+        type = "error";
+    } else if (
+        /please|select|enter|must|exceeds|limit/i.test(text)
+    ) {
+        type = "warning";
+    }
+
+    showToast(text, type);
+
+};
+
+
+// ======================================================
+// CUSTOM FORM VALIDATION
+// ======================================================
+
+function setupCustomFormValidation() {
+
+    const forms = document.querySelectorAll("form");
+
+    forms.forEach((form) => {
+
+        // Disable browser-native validation popups.
+
+        form.noValidate = true;
+
+        form.addEventListener("submit", (event) => {
+
+            if (form.dataset.skipCustomValidation === "true") {
+                return;
+            }
+
+            if (form.checkValidity()) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            const invalidField = form.querySelector(":invalid");
+
+            if (invalidField) {
+
+                const label = invalidField.labels?.[0]?.textContent?.trim();
+
+                let message = invalidField.validationMessage;
+
+                if (label) {
+                    message = `${label}: ${message}`;
+                }
+
+                showToast(
+                    message || "Please check the required fields.",
+                    "warning"
+                );
+
+                invalidField.focus();
+
+            } else {
+
+                showToast(
+                    "Please check the required fields.",
+                    "warning"
+                );
+
+            }
+
+        }, true);
+
+    });
+
+}
 
 
 // ======================================================
@@ -45,15 +424,23 @@ const $ = (id) => document.getElementById(id);
 
 window.addEventListener("DOMContentLoaded", async () => {
 
+    setupNotificationSystem();
+    setupCustomFormValidation();
+
     const urlParams = new URLSearchParams(window.location.search);
     const surpriseToken = urlParams.get("id");
 
     if (surpriseToken) {
+
         await loadReceiverSurprise(surpriseToken);
+
     } else {
+
         setupAuthHandlers();
         setupBuilderHandlers();
+
         await checkSession();
+
     }
 
 });
@@ -68,19 +455,29 @@ async function checkSession() {
     const { data, error } = await supabaseClient.auth.getSession();
 
     if (error) {
+
         console.error("Session error:", error.message);
+
         showAuthView();
+
         return;
+
     }
 
     if (data.session) {
+
         currentUser = data.session.user.email;
         currentUserId = data.session.user.id;
+
         await showBuilderView();
+
     } else {
+
         currentUser = null;
         currentUserId = null;
+
         showAuthView();
+
     }
 
 }
@@ -95,10 +492,13 @@ function showAuthPanel(panelId) {
     ];
 
     panels.forEach((id) => {
+
         const panel = $(id);
+
         if (panel) {
             panel.classList.toggle("hidden", id !== panelId);
         }
+
     });
 
 }
@@ -128,8 +528,14 @@ function setupAuthHandlers() {
         const submitBtn = $("auth-submit-btn");
 
         if (!email || !password) {
-            message.innerText = "Please enter your email and password.";
+
+            showToast(
+                "Please enter your email and password.",
+                "warning"
+            );
+
             return;
+
         }
 
         submitBtn.disabled = true;
@@ -148,10 +554,25 @@ function setupAuthHandlers() {
                 if (error) throw error;
 
                 if (data.session) {
+
                     message.innerText = "Account created successfully!";
+
+                    showToast(
+                        "Your account has been created successfully!",
+                        "success"
+                    );
+
                 } else {
+
                     message.innerText =
                         "Account created! Please check your email to confirm your account.";
+
+                    showToast(
+                        "Account created! Please check your email to confirm your account.",
+                        "success",
+                        6000
+                    );
+
                 }
 
             } else {
@@ -166,11 +587,18 @@ function setupAuthHandlers() {
 
                 message.innerText = "Login successful!";
 
+                showToast(
+                    "Welcome back! You have logged in successfully.",
+                    "success"
+                );
+
             }
 
         } catch (error) {
 
             message.innerText = error.message;
+
+            showToast(error.message, "error", 5500);
 
         } finally {
 
@@ -200,7 +628,11 @@ function setupAuthHandlers() {
         });
 
         if (error) {
+
             message.innerText = error.message;
+
+            showToast(error.message, "error");
+
         }
 
     });
@@ -211,6 +643,7 @@ function setupAuthHandlers() {
     $("forgot-password-btn").addEventListener("click", () => {
 
         $("reset-email").value = $("email").value.trim();
+
         $("reset-password-message").innerText = "";
 
         showAuthPanel("reset-password-panel");
@@ -229,8 +662,14 @@ function setupAuthHandlers() {
         const message = $("reset-password-message");
 
         if (!email) {
-            message.innerText = "Please enter your email address.";
+
+            showToast(
+                "Please enter your email address.",
+                "warning"
+            );
+
             return;
+
         }
 
         button.disabled = true;
@@ -252,9 +691,17 @@ function setupAuthHandlers() {
             message.innerText =
                 "If an account exists for this email, a password reset link will be sent. Please check your inbox.";
 
+            showToast(
+                "Password reset instructions have been requested. Check your inbox.",
+                "success",
+                5500
+            );
+
         } catch (error) {
 
             message.innerText = error.message;
+
+            showToast(error.message, "error");
 
         } finally {
 
@@ -287,14 +734,25 @@ function setupAuthHandlers() {
         const message = $("update-password-message");
 
         if (password.length < 6) {
-            message.innerText =
-                "Your password must contain at least 6 characters.";
+
+            showToast(
+                "Your password must contain at least 6 characters.",
+                "warning"
+            );
+
             return;
+
         }
 
         if (password !== confirmPassword) {
-            message.innerText = "Passwords do not match.";
+
+            showToast(
+                "Passwords do not match.",
+                "warning"
+            );
+
             return;
+
         }
 
         button.disabled = true;
@@ -313,9 +771,16 @@ function setupAuthHandlers() {
 
             $("update-password-form").reset();
 
+            showToast(
+                "Your password has been updated successfully!",
+                "success"
+            );
+
         } catch (error) {
 
             message.innerText = error.message;
+
+            showToast(error.message, "error");
 
         } finally {
 
@@ -361,8 +826,6 @@ function setupAuthHandlers() {
 
             }
 
-            // Logout must continue even if draft saving fails.
-
             const { error: logoutError } =
                 await supabaseClient.auth.signOut();
 
@@ -376,16 +839,18 @@ function setupAuthHandlers() {
 
             if (!draftSaved) {
 
-                alert(
-                    "You have been logged out, but your latest changes " +
-                    "could not be saved.\n\nReason: " +
-                    draftError.message
+                showToast(
+                    "You have been logged out, but your latest changes could not be saved. Reason: " +
+                    draftError.message,
+                    "warning",
+                    6500
                 );
 
             } else {
 
-                alert(
-                    "Your draft has been saved and you have been logged out successfully."
+                showToast(
+                    "Your draft has been saved and you have been logged out successfully.",
+                    "success"
                 );
 
             }
@@ -394,7 +859,10 @@ function setupAuthHandlers() {
 
             console.error("Logout error:", error);
 
-            alert("Logout failed: " + error.message);
+            showToast(
+                "Logout failed: " + error.message,
+                "error"
+            );
 
         } finally {
 
@@ -423,11 +891,12 @@ function setupAuthHandlers() {
             currentUser = session.user.email;
             currentUserId = session.user.id;
 
-            // Defer Supabase operations outside the auth callback.
             setTimeout(() => {
+
                 if (currentUserId === session.user.id) {
                     showBuilderView();
                 }
+
             }, 0);
 
         }
@@ -619,22 +1088,39 @@ function addMemoryCard(options = {}) {
         const file = e.target.files[0];
 
         if (!file) {
+
             fileNameSpan.innerText = "Select Image";
+
             return;
+
         }
 
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-            alert("Please select a JPG, PNG or WEBP image.");
+
+            showToast(
+                "Please select a JPG, PNG or WEBP image.",
+                "warning"
+            );
+
             fileInput.value = "";
             fileNameSpan.innerText = "Select Image";
+
             return;
+
         }
 
         if (file.size > 5 * 1024 * 1024) {
-            alert("Image must be smaller than 5 MB.");
+
+            showToast(
+                "Image must be smaller than 5 MB.",
+                "warning"
+            );
+
             fileInput.value = "";
             fileNameSpan.innerText = "Select Image";
+
             return;
+
         }
 
         card.dataset.existingImagePath = "";
@@ -665,6 +1151,7 @@ function addMemoryCard(options = {}) {
         removeBtn.addEventListener("click", () => {
 
             card.remove();
+
             renumberCards();
 
         });
@@ -777,8 +1264,11 @@ function compressImage(file, maxWidth = 900) {
                 canvas.toBlob((blob) => {
 
                     if (!blob) {
+
                         reject(new Error("Image compression failed."));
+
                         return;
+
                     }
 
                     resolve(blob);
@@ -824,7 +1314,7 @@ async function uploadMemoryImage(file, userId, folderId, index) {
 
 
 // ======================================================
-// SAVE DRAFT - INCOMPLETE CARDS ALLOWED
+// SAVE DRAFT
 // ======================================================
 
 async function saveDraft(showAlert = true) {
@@ -833,7 +1323,9 @@ async function saveDraft(showAlert = true) {
         await supabaseClient.auth.getSession();
 
     if (sessionError || !sessionData.session) {
+
         throw new Error("Please log in before saving a draft.");
+
     }
 
     const user = sessionData.session.user;
@@ -858,8 +1350,6 @@ async function saveDraft(showAlert = true) {
 
     const draftCards = [];
 
-    // Captions and images are optional for drafts.
-
     for (let i = 0; i < cards.length; i++) {
 
         const card = cards[i];
@@ -874,11 +1364,15 @@ async function saveDraft(showAlert = true) {
         if (file) {
 
             if (file.size > 5 * 1024 * 1024) {
+
                 throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+
             }
 
             if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+
                 throw new Error(`Invalid image format in memory ${i + 1}.`);
+
             }
 
             imagePath = await uploadMemoryImage(
@@ -947,7 +1441,12 @@ async function saveDraft(showAlert = true) {
     );
 
     if (showAlert) {
-        alert("Your draft has been saved successfully!");
+
+        showToast(
+            "Your draft has been saved successfully!",
+            "success"
+        );
+
     }
 
     return true;
@@ -962,8 +1461,11 @@ async function saveDraft(showAlert = true) {
 async function restoreDraft() {
 
     if (!currentUserId) {
-        alert("Please log in first.");
+
+        showToast("Please log in first.", "warning");
+
         return;
+
     }
 
     const button = $("restore-draft-btn");
@@ -983,7 +1485,9 @@ async function restoreDraft() {
         if (error) throw error;
 
         if (!data) {
+
             throw new Error("No saved draft was found.");
+
         }
 
         const draft = data.draft_data;
@@ -1038,7 +1542,10 @@ async function restoreDraft() {
             "Your saved draft has been restored successfully."
         );
 
-        alert("Your saved draft has been restored!");
+        showToast(
+            "Your saved draft has been restored!",
+            "success"
+        );
 
     } catch (error) {
 
@@ -1048,7 +1555,10 @@ async function restoreDraft() {
 
         setDraftStatus("Could not restore your draft.");
 
-        alert("Could not restore your draft: " + error.message);
+        showToast(
+            "Could not restore your draft: " + error.message,
+            "error"
+        );
 
     } finally {
 
@@ -1066,7 +1576,15 @@ async function restoreDraft() {
 function setupBuilderHandlers() {
 
     $("add-memory-btn").addEventListener("click", () => {
+
         addMemoryCard();
+
+        showToast(
+            "A new memory card has been added.",
+            "info",
+            2500
+        );
+
     });
 
 
@@ -1088,7 +1606,10 @@ function setupBuilderHandlers() {
 
             setDraftStatus("Draft could not be saved.");
 
-            alert("Could not save your draft: " + error.message);
+            showToast(
+                "Could not save your draft: " + error.message,
+                "error"
+            );
 
         } finally {
 
@@ -1118,9 +1639,16 @@ function setupBuilderHandlers() {
             await supabaseClient.auth.getSession();
 
         if (sessionError || !sessionData.session) {
-            alert("Please log in before creating a surprise.");
+
+            showToast(
+                "Please log in before creating a surprise.",
+                "warning"
+            );
+
             showAuthView();
+
             return;
+
         }
 
         const user = sessionData.session.user;
@@ -1141,8 +1669,14 @@ function setupBuilderHandlers() {
         );
 
         if (cardElements.length === 0) {
-            alert("Please add at least one memory.");
+
+            showToast(
+                "Please add at least one memory.",
+                "warning"
+            );
+
             return;
+
         }
 
         const submitBtn = $("surprise-form").querySelector(
@@ -1173,21 +1707,27 @@ function setupBuilderHandlers() {
                     card.querySelector(".slide-msg").value.trim();
 
                 if (!file && !existingPath) {
+
                     throw new Error(
                         `Please choose an image for card ${i + 1}.`
                     );
+
                 }
 
                 if (!message) {
+
                     throw new Error(
                         `Please enter a message for card ${i + 1}.`
                     );
+
                 }
 
                 if (file && file.size > 5 * 1024 * 1024) {
+
                     throw new Error(
                         `Image ${i + 1} exceeds the 5 MB limit.`
                     );
+
                 }
 
                 cards.push({
@@ -1201,10 +1741,18 @@ function setupBuilderHandlers() {
             const unlockDate = new Date(boomTimeInput);
 
             if (Number.isNaN(unlockDate.getTime())) {
+
                 throw new Error(
                     "Please select a valid unlock date and time."
                 );
+
             }
+
+            showToast(
+                "Creating your surprise. Please wait...",
+                "info",
+                3000
+            );
 
             // 1. CREATE SURPRISE
 
@@ -1212,6 +1760,7 @@ function setupBuilderHandlers() {
                 await supabaseClient
                     .from("surprises")
                     .insert({
+
                         owner_id: user.id,
                         recipient_name: name,
                         nickname: nickname,
@@ -1220,6 +1769,7 @@ function setupBuilderHandlers() {
                         headline: headline,
                         midnight_sub: midnightSub,
                         final_wish: finalWish
+
                     })
                     .select("id, share_token")
                     .single();
@@ -1266,10 +1816,12 @@ function setupBuilderHandlers() {
                 uploadedPaths.push(imagePath);
 
                 slideRecords.push({
+
                     surprise_id: surprise.id,
                     position: i,
                     image_path: imagePath,
                     message: cards[i].message
+
                 });
 
             }
@@ -1300,7 +1852,11 @@ function setupBuilderHandlers() {
 
             await deleteCurrentDraft();
 
-            alert("Your surprise has been created successfully!");
+            showToast(
+                "Your surprise has been created successfully!",
+                "success",
+                5500
+            );
 
         } catch (error) {
 
@@ -1323,7 +1879,11 @@ function setupBuilderHandlers() {
 
             }
 
-            alert("Could not create your surprise: " + error.message);
+            showToast(
+                "Could not create your surprise: " + error.message,
+                "error",
+                6000
+            );
 
         } finally {
 
@@ -1347,13 +1907,20 @@ function setupBuilderHandlers() {
 
             await navigator.clipboard.writeText(input.value);
 
-            alert("Copied link to clipboard. Ready to send!");
+            showToast(
+                "Copied link to clipboard. Ready to send!",
+                "success"
+            );
 
         } catch (error) {
 
             input.select();
 
-            alert("Please copy the selected link manually.");
+            showToast(
+                "Automatic copying is unavailable. Your link has been selected so you can copy it manually.",
+                "warning",
+                5500
+            );
 
         }
 
@@ -1378,8 +1945,11 @@ async function deleteCurrentDraft() {
             .maybeSingle();
 
     if (fetchError) {
+
         console.error("Could not retrieve published draft:", fetchError);
+
         return;
+
     }
 
     if (!draft) return;
@@ -1395,7 +1965,9 @@ async function deleteCurrentDraft() {
             .remove(paths);
 
         if (storageError) {
+
             console.error("Draft photo cleanup error:", storageError);
+
         }
 
     }
@@ -1406,8 +1978,11 @@ async function deleteCurrentDraft() {
         .eq("user_id", currentUserId);
 
     if (deleteError) {
+
         console.error("Draft cleanup error:", deleteError);
+
         return;
+
     }
 
     currentDraftId = null;
@@ -1437,7 +2012,9 @@ async function requestSurpriseData() {
     if (error) throw error;
 
     if (!data || !data.surprise) {
+
         throw new Error("Surprise not found or link has expired.");
+
     }
 
     return data;
@@ -1457,7 +2034,9 @@ async function loadReceiverSurprise(shareToken) {
     $("builder-screen").classList.add("hidden");
 
     document.querySelectorAll(".creator-footer").forEach((el) => {
+
         el.classList.add("hidden");
+
     });
 
     $("ambient-bg").classList.add("receiver-pink-theme");
@@ -1473,10 +2052,13 @@ async function loadReceiverSurprise(shareToken) {
         const boomTime = new Date(surprise.unlock_at).getTime();
 
         if (!Number.isFinite(boomTime)) {
+
             throw new Error("Invalid surprise unlock time.");
+
         }
 
         currentSurprise = {
+
             name: surprise.recipient_name,
             nickname: surprise.nickname || "",
             dob: surprise.recipient_birthday,
@@ -1485,6 +2067,7 @@ async function loadReceiverSurprise(shareToken) {
             midnightSub: null,
             finalWish: null,
             slides: []
+
         };
 
         $("recv-name-1").innerText = currentSurprise.name;
@@ -1505,12 +2088,17 @@ async function loadReceiverSurprise(shareToken) {
 
         console.error("Receiver loading error:", error);
 
-        alert(
-            "Unable to load this surprise. " +
-            "Please check the link and try again."
+        showToast(
+            "Unable to load this surprise. Please check the link and try again.",
+            "error",
+            6000
         );
 
-        window.location.href = window.location.pathname;
+        setTimeout(() => {
+
+            window.location.href = window.location.pathname;
+
+        }, 3500);
 
     }
 
@@ -1532,16 +2120,20 @@ async function revealSurprise() {
         const data = await requestSurpriseData();
 
         if (data.locked) {
+
             throw new Error(
                 "The surprise is not unlocked yet. Please wait a moment."
             );
+
         }
 
         const surprise = data.surprise;
         const slides = data.slides || [];
 
         if (!slides.length) {
+
             throw new Error("No memory cards were found.");
+
         }
 
         currentSurprise.headline =
@@ -1554,8 +2146,10 @@ async function revealSurprise() {
             surprise.final_wish || "";
 
         currentSurprise.slides = slides.map((slide) => ({
+
             image: slide.image_url,
             message: slide.message
+
         }));
 
         $("recv-headline").innerText =
@@ -1576,9 +2170,10 @@ async function revealSurprise() {
 
         console.error("Reveal error:", error);
 
-        alert(
-            "The surprise could not be unlocked. " +
-            "Please refresh the page and try again."
+        showToast(
+            "The surprise could not be unlocked. Please refresh the page and try again.",
+            "error",
+            5500
         );
 
     } finally {
@@ -1611,6 +2206,7 @@ function runCountdown(targetTimestamp) {
         if (diff <= 0) {
 
             clearInterval(countdownTimer);
+
             countdownTimer = null;
 
             $("receiver-countdown").classList.add("hidden");
@@ -1718,13 +2314,19 @@ function clearFallingEmojis() {
 function startFallingEmojis(emojisList, durationMs = 8000) {
 
     if (activeFallingInterval) {
+
         clearInterval(activeFallingInterval);
+
         activeFallingInterval = null;
+
     }
 
     if (activeFallingTimeout) {
+
         clearTimeout(activeFallingTimeout);
+
         activeFallingTimeout = null;
+
     }
 
     const container = $("falling-items-container");
@@ -1757,7 +2359,6 @@ function startFallingEmojis(emojisList, durationMs = 8000) {
         setTimeout(() => elem.remove(), 3500);
 
     }, 110);
-
 
     activeFallingTimeout = setTimeout(() => {
 
@@ -1898,7 +2499,6 @@ function renderMemorySlide(index) {
         btn.classList.remove("hidden");
 
     }, 1600);
-
 
     btn.onclick = () => {
 

@@ -32,6 +32,10 @@ let isRevealing = false;
 let currentDraftId = null;
 let isRestoringDraft = false;
 
+
+// Prevent duplicate logout operations.
+let isLoggingOut = false;
+
 const $ = (id) => document.getElementById(id);
 
 
@@ -322,13 +326,19 @@ function setupAuthHandlers() {
     });
 
 
-    // LOGOUT - SAVE DRAFT FIRST
+    // LOGOUT - SAVE DRAFT WITHOUT BLOCKING LOGOUT
 
     $("logout-btn").addEventListener("click", async () => {
 
         const button = $("logout-btn");
 
+        if (isLoggingOut) return;
+
+        isLoggingOut = true;
         button.disabled = true;
+
+        let draftSaved = true;
+        let draftError = null;
 
         try {
 
@@ -336,13 +346,27 @@ function setupAuthHandlers() {
 
                 setDraftStatus("Saving your draft before logout...");
 
-                await saveDraft(false);
+                try {
+
+                    await saveDraft(false);
+
+                } catch (error) {
+
+                    draftSaved = false;
+                    draftError = error;
+
+                    console.error("Draft saving failed:", error);
+
+                }
 
             }
 
-            const { error } = await supabaseClient.auth.signOut();
+            // Logout must continue even if draft saving fails.
 
-            if (error) throw error;
+            const { error: logoutError } =
+                await supabaseClient.auth.signOut();
+
+            if (logoutError) throw logoutError;
 
             currentUser = null;
             currentUserId = null;
@@ -350,17 +374,31 @@ function setupAuthHandlers() {
 
             showAuthView();
 
+            if (!draftSaved) {
+
+                alert(
+                    "You have been logged out, but your latest changes " +
+                    "could not be saved.\n\nReason: " +
+                    draftError.message
+                );
+
+            } else {
+
+                alert(
+                    "Your draft has been saved and you have been logged out successfully."
+                );
+
+            }
+
         } catch (error) {
 
             console.error("Logout error:", error);
 
-            alert(
-                "Could not safely save your draft or log out: " +
-                error.message
-            );
+            alert("Logout failed: " + error.message);
 
         } finally {
 
+            isLoggingOut = false;
             button.disabled = false;
 
         }
@@ -370,7 +408,7 @@ function setupAuthHandlers() {
 
     // AUTH STATE LISTENER
 
-    supabaseClient.auth.onAuthStateChange(async (event, session) => {
+    supabaseClient.auth.onAuthStateChange((event, session) => {
 
         if (event === "PASSWORD_RECOVERY") {
 
@@ -385,7 +423,12 @@ function setupAuthHandlers() {
             currentUser = session.user.email;
             currentUserId = session.user.id;
 
-            await showBuilderView();
+            // Defer Supabase operations outside the auth callback.
+            setTimeout(() => {
+                if (currentUserId === session.user.id) {
+                    showBuilderView();
+                }
+            }, 0);
 
         }
 
@@ -393,6 +436,7 @@ function setupAuthHandlers() {
 
             currentUser = null;
             currentUserId = null;
+            currentDraftId = null;
 
             showAuthView();
 
@@ -593,7 +637,6 @@ function addMemoryCard(options = {}) {
             return;
         }
 
-        // A newly selected image replaces the saved image.
         card.dataset.existingImagePath = "";
 
         fileNameSpan.innerText =
@@ -781,7 +824,7 @@ async function uploadMemoryImage(file, userId, folderId, index) {
 
 
 // ======================================================
-// SAVE DRAFT
+// SAVE DRAFT - INCOMPLETE CARDS ALLOWED
 // ======================================================
 
 async function saveDraft(showAlert = true) {
@@ -799,13 +842,7 @@ async function saveDraft(showAlert = true) {
         document.querySelectorAll(".memory-input-card")
     );
 
-    if (!cards.length) {
-        throw new Error("Please add at least one memory card.");
-    }
-
     setDraftStatus("Saving your draft...");
-
-    // Retrieve existing draft ID if one exists.
 
     const { data: existingDraft, error: fetchError } =
         await supabaseClient
@@ -819,10 +856,9 @@ async function saveDraft(showAlert = true) {
     const draftId =
         existingDraft?.id || crypto.randomUUID();
 
-    const previousCards =
-        existingDraft?.draft_data?.cards || [];
-
     const draftCards = [];
+
+    // Captions and images are optional for drafts.
 
     for (let i = 0; i < cards.length; i++) {
 
@@ -835,14 +871,14 @@ async function saveDraft(showAlert = true) {
 
         let imagePath = card.dataset.existingImagePath || "";
 
-        if (!message) {
-            throw new Error(`Please enter a caption for memory ${i + 1}.`);
-        }
-
         if (file) {
 
             if (file.size > 5 * 1024 * 1024) {
                 throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+            }
+
+            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                throw new Error(`Invalid image format in memory ${i + 1}.`);
             }
 
             imagePath = await uploadMemoryImage(
@@ -856,13 +892,9 @@ async function saveDraft(showAlert = true) {
 
         }
 
-        if (!imagePath) {
-            throw new Error(`Please select an image for memory ${i + 1}.`);
-        }
-
         draftCards.push({
             image_path: imagePath,
-            message
+            message: message
         });
 
     }
@@ -906,7 +938,9 @@ async function saveDraft(showAlert = true) {
 
     const restoreButton = $("restore-draft-btn");
 
-    restoreButton.classList.remove("hidden");
+    if (restoreButton) {
+        restoreButton.classList.remove("hidden");
+    }
 
     setDraftStatus(
         "Draft saved successfully. Your work is safe in your account."

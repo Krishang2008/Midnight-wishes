@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -26,7 +26,6 @@
 
     <!-- RECEIVER AUDIO ELEMENTS -->
     <audio id="background-music-player" loop preload="none"></audio>
-    <audio id="voice-note-player" preload="none"></audio>
 
     <header class="top-nav" id="main-nav">
         <div class="logo">midnight<span>wishes</span></div>
@@ -364,59 +363,8 @@
                 </div>
 
                 <p class="subtitle">
-                    Add a personal voice message that the recipient can hear after your final wish.
+                    Upload a personal voice message that the recipient can hear after your final wish.
                 </p>
-
-                <div class="input-field">
-                    <label>Record a Voice Note</label>
-
-                    <div class="voice-recorder-controls">
-                        <button
-                            type="button"
-                            id="start-voice-recording-btn"
-                            class="btn btn-secondary"
-                        >
-                            Start Recording
-                        </button>
-
-                        <button
-                            type="button"
-                            id="stop-voice-recording-btn"
-                            class="btn btn-secondary hidden"
-                            disabled
-                        >
-                            Stop Recording
-                        </button>
-                    </div>
-
-                    <p
-                        id="voice-recording-status"
-                        class="subtitle"
-                        role="status"
-                        aria-live="polite"
-                    >
-                        Microphone recording has not started.
-                    </p>
-
-                    <audio
-                        id="voice-recording-preview"
-                        controls
-                        class="hidden"
-                        preload="metadata"
-                    ></audio>
-
-                    <button
-                        type="button"
-                        id="remove-recorded-voice-btn"
-                        class="btn btn-secondary hidden"
-                    >
-                        Remove Recording
-                    </button>
-                </div>
-
-                <div class="auth-divider">
-                    <span>OR UPLOAD AN AUDIO FILE</span>
-                </div>
 
                 <div class="input-field">
                     <label for="voice-note-upload">Upload Existing Voice Note</label>
@@ -444,7 +392,7 @@
                 </div>
 
                 <p class="subtitle">
-                    You can use either a recording or an uploaded audio file for the final voice note.
+                    Supported audio files can be uploaded here. You can preview or remove your audio before generating the surprise.
                 </p>
 
                 <!-- DRAFT CONTROLS -->
@@ -711,3 +659,4 @@
 
 </body>
 </html>
+```

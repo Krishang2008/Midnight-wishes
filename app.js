@@ -13,6 +13,39 @@ const supabaseClient = supabase.createClient(
 
 
 // ======================================================
+// CONSTANTS
+// ======================================================
+
+const PHOTO_BUCKET = "surprise-photos";
+const MEDIA_BUCKET = "surprise-media";
+
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const MAX_MEDIA_SIZE = 20 * 1024 * 1024;
+
+const IMAGE_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+];
+
+const VIDEO_TYPES = [
+    "video/mp4",
+    "video/webm"
+];
+
+const AUDIO_TYPES = [
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/mp4",
+    "audio/wav",
+    "audio/webm",
+    "audio/ogg",
+    "audio/aac",
+    "audio/x-m4a"
+];
+
+
+// ======================================================
 // STATE MANAGEMENT
 // ======================================================
 
@@ -33,9 +66,26 @@ let currentDraftId = null;
 let isRestoringDraft = false;
 
 let isLoggingOut = false;
-
-// NEW: Tracks whether the current session is anonymous.
 let isGuestUser = false;
+
+// Media state
+let customMusicFile = null;
+let voiceNoteFile = null;
+
+let draftMusicPath = "";
+let draftVoicePath = "";
+
+let recordingStream = null;
+let mediaRecorder = null;
+let recordedAudioChunks = [];
+
+let backgroundAudioContext = null;
+let backgroundAudioNodes = [];
+
+let currentMusicObjectUrl = null;
+let currentVoiceObjectUrl = null;
+
+let receiverMusicStarted = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -47,13 +97,10 @@ const $ = (id) => document.getElementById(id);
 function applySessionUser(user) {
 
     if (!user) {
-
         currentUser = null;
         currentUserId = null;
         isGuestUser = false;
-
         return;
-
     }
 
     currentUserId = user.id;
@@ -71,12 +118,12 @@ function applySessionUser(user) {
 
 
 // ======================================================
-// CUSTOM MIDNIGHT WISHES NOTIFICATIONS
+// NOTIFICATION SYSTEM
 // ======================================================
 
 function setupNotificationSystem() {
 
-    if (document.getElementById("mw-toast-container")) return;
+    if ($("mw-toast-container")) return;
 
     const style = document.createElement("style");
 
@@ -124,21 +171,10 @@ function setupNotificationSystem() {
             background: var(--mw-toast-color, #f0c38f);
         }
 
-        .mw-toast.success {
-            --mw-toast-color: #8ed9aa;
-        }
-
-        .mw-toast.error {
-            --mw-toast-color: #ff8585;
-        }
-
-        .mw-toast.warning {
-            --mw-toast-color: #f0c38f;
-        }
-
-        .mw-toast.info {
-            --mw-toast-color: #a9baff;
-        }
+        .mw-toast.success { --mw-toast-color: #8ed9aa; }
+        .mw-toast.error { --mw-toast-color: #ff8585; }
+        .mw-toast.warning { --mw-toast-color: #f0c38f; }
+        .mw-toast.info { --mw-toast-color: #a9baff; }
 
         .mw-toast-icon {
             flex-shrink: 0;
@@ -186,9 +222,7 @@ function setupNotificationSystem() {
             padding: 0 2px;
         }
 
-        .mw-toast-close:hover {
-            color: #ffffff;
-        }
+        .mw-toast-close:hover { color: #ffffff; }
 
         .mw-toast-progress {
             position: absolute;
@@ -207,25 +241,13 @@ function setupNotificationSystem() {
         }
 
         @keyframes mwToastIn {
-            from {
-                opacity: 0;
-                transform: translateX(35px);
-            }
-            to {
-                opacity: 1;
-                transform: translateX(0);
-            }
+            from { opacity: 0; transform: translateX(35px); }
+            to { opacity: 1; transform: translateX(0); }
         }
 
         @keyframes mwToastOut {
-            from {
-                opacity: 1;
-                transform: translateX(0);
-            }
-            to {
-                opacity: 0;
-                transform: translateX(25px);
-            }
+            from { opacity: 1; transform: translateX(0); }
+            to { opacity: 0; transform: translateX(25px); }
         }
 
         @keyframes mwToastProgress {
@@ -240,9 +262,7 @@ function setupNotificationSystem() {
                 width: calc(100vw - 32px);
             }
 
-            .mw-toast {
-                padding: 14px 15px;
-            }
+            .mw-toast { padding: 14px 15px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -266,8 +286,6 @@ function setupNotificationSystem() {
 }
 
 
-// Main notification function
-
 function showToast(message, type = "info", duration = 4500) {
 
     setupNotificationSystem();
@@ -275,22 +293,10 @@ function showToast(message, type = "info", duration = 4500) {
     const container = $("mw-toast-container");
 
     const settings = {
-        success: {
-            icon: "✓",
-            title: "Success"
-        },
-        error: {
-            icon: "!",
-            title: "Something went wrong"
-        },
-        warning: {
-            icon: "!",
-            title: "Attention"
-        },
-        info: {
-            icon: "✦",
-            title: "Midnight Wishes"
-        }
+        success: { icon: "✓", title: "Success" },
+        error: { icon: "!", title: "Something went wrong" },
+        warning: { icon: "!", title: "Attention" },
+        info: { icon: "✦", title: "Midnight Wishes" }
     };
 
     const selected = settings[type] || settings.info;
@@ -348,9 +354,7 @@ function showToast(message, type = "info", duration = 4500) {
 
         toast.classList.add("mw-toast-out");
 
-        setTimeout(() => {
-            toast.remove();
-        }, 300);
+        setTimeout(() => toast.remove(), 300);
 
     };
 
@@ -361,25 +365,17 @@ function showToast(message, type = "info", duration = 4500) {
 }
 
 
-// Intercept existing alert() calls.
-
 window.alert = function(message) {
 
     const text = String(message);
 
     let type = "info";
 
-    if (
-        /successfully|successful|copied|saved|restored|logged out/i.test(text)
-    ) {
+    if (/successfully|successful|copied|saved|restored|logged out/i.test(text)) {
         type = "success";
-    } else if (
-        /could not|failed|error|unable|invalid|expired|not found/i.test(text)
-    ) {
+    } else if (/could not|failed|error|unable|invalid|expired|not found/i.test(text)) {
         type = "error";
-    } else if (
-        /please|select|enter|must|exceeds|limit/i.test(text)
-    ) {
+    } else if (/please|select|enter|must|exceeds|limit/i.test(text)) {
         type = "warning";
     }
 
@@ -394,21 +390,15 @@ window.alert = function(message) {
 
 function setupCustomFormValidation() {
 
-    const forms = document.querySelectorAll("form");
-
-    forms.forEach((form) => {
+    document.querySelectorAll("form").forEach((form) => {
 
         form.noValidate = true;
 
         form.addEventListener("submit", (event) => {
 
-            if (form.dataset.skipCustomValidation === "true") {
-                return;
-            }
+            if (form.dataset.skipCustomValidation === "true") return;
 
-            if (form.checkValidity()) {
-                return;
-            }
+            if (form.checkValidity()) return;
 
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -421,9 +411,7 @@ function setupCustomFormValidation() {
 
                 let message = invalidField.validationMessage;
 
-                if (label) {
-                    message = `${label}: ${message}`;
-                }
+                if (label) message = `${label}: ${message}`;
 
                 showToast(
                     message || "Please check the required fields.",
@@ -434,10 +422,7 @@ function setupCustomFormValidation() {
 
             } else {
 
-                showToast(
-                    "Please check the required fields.",
-                    "warning"
-                );
+                showToast("Please check the required fields.", "warning");
 
             }
 
@@ -456,6 +441,8 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     setupNotificationSystem();
     setupCustomFormValidation();
+
+    setupMediaBuilderHandlers();
 
     const urlParams = new URLSearchParams(window.location.search);
     const surpriseToken = urlParams.get("id");
@@ -534,16 +521,12 @@ function showAuthPanel(panelId) {
 
 function setupAuthHandlers() {
 
-    $("tab-login").addEventListener("click", () => {
-        setAuthMode(false);
-    });
+    $("tab-login").addEventListener("click", () => setAuthMode(false));
 
-    $("tab-signup").addEventListener("click", () => {
-        setAuthMode(true);
-    });
+    $("tab-signup").addEventListener("click", () => setAuthMode(true));
 
 
-    // EMAIL AND PASSWORD AUTHENTICATION
+    // EMAIL AND PASSWORD
 
     $("auth-form").addEventListener("submit", async (e) => {
 
@@ -557,10 +540,7 @@ function setupAuthHandlers() {
 
         if (!email || !password) {
 
-            showToast(
-                "Please enter your email and password.",
-                "warning"
-            );
+            showToast("Please enter your email and password.", "warning");
 
             return;
 
@@ -637,7 +617,7 @@ function setupAuthHandlers() {
     });
 
 
-    // GOOGLE AUTHENTICATION
+    // GOOGLE LOGIN
 
     $("google-login-btn").addEventListener("click", async () => {
 
@@ -645,17 +625,24 @@ function setupAuthHandlers() {
 
         message.innerText = "Connecting to Google...";
 
-        const { error } = await supabaseClient.auth.signInWithOAuth({
+        try {
 
-            provider: "google",
+            const { error } =
+                await supabaseClient.auth.signInWithOAuth({
 
-            options: {
-                redirectTo: window.location.origin + window.location.pathname
-            }
+                    provider: "google",
 
-        });
+                    options: {
+                        redirectTo:
+                            window.location.origin +
+                            window.location.pathname
+                    }
 
-        if (error) {
+                });
+
+            if (error) throw error;
+
+        } catch (error) {
 
             message.innerText = error.message;
 
@@ -666,7 +653,7 @@ function setupAuthHandlers() {
     });
 
 
-    // NEW: GUEST LOGIN USING SUPABASE ANONYMOUS AUTHENTICATION
+    // GUEST LOGIN
 
     const guestLoginButton = $("guest-login-btn");
 
@@ -739,7 +726,7 @@ function setupAuthHandlers() {
     });
 
 
-    // SEND PASSWORD RESET EMAIL
+    // SEND RESET EMAIL
 
     $("reset-password-form").addEventListener("submit", async (e) => {
 
@@ -751,10 +738,7 @@ function setupAuthHandlers() {
 
         if (!email) {
 
-            showToast(
-                "Please enter your email address.",
-                "warning"
-            );
+            showToast("Please enter your email address.", "warning");
 
             return;
 
@@ -800,16 +784,14 @@ function setupAuthHandlers() {
     });
 
 
-    // RETURN TO LOGIN
+    // BACK TO LOGIN
 
     $("back-to-login-btn").addEventListener("click", () => {
-
         showAuthPanel("login-panel");
-
     });
 
 
-    // UPDATE PASSWORD AFTER RESET LINK
+    // UPDATE PASSWORD
 
     $("update-password-form").addEventListener("submit", async (e) => {
 
@@ -834,10 +816,7 @@ function setupAuthHandlers() {
 
         if (password !== confirmPassword) {
 
-            showToast(
-                "Passwords do not match.",
-                "warning"
-            );
+            showToast("Passwords do not match.", "warning");
 
             return;
 
@@ -879,8 +858,7 @@ function setupAuthHandlers() {
     });
 
 
-    // LOGOUT - REGISTERED USERS SAVE DRAFT.
-    // GUEST USERS LOG OUT WITHOUT SAVING A DRAFT.
+    // LOGOUT
 
     $("logout-btn").addEventListener("click", async () => {
 
@@ -957,10 +935,7 @@ function setupAuthHandlers() {
 
             console.error("Logout error:", error);
 
-            showToast(
-                "Logout failed: " + error.message,
-                "error"
-            );
+            showToast("Logout failed: " + error.message, "error");
 
         } finally {
 
@@ -1052,14 +1027,10 @@ async function showBuilderView() {
 
     $("nav-greeting").innerText = `@${currentUser || "User"}`;
 
-    // NEW: Hide draft controls for guests.
-
     const draftControls = $("draft-controls");
 
     if (draftControls) {
-
         draftControls.classList.toggle("hidden", isGuestUser);
-
     }
 
     if (isGuestUser) {
@@ -1068,11 +1039,7 @@ async function showBuilderView() {
 
         setDraftStatus("");
 
-        const restoreButton = $("restore-draft-btn");
-
-        if (restoreButton) {
-            restoreButton.classList.add("hidden");
-        }
+        $("restore-draft-btn").classList.add("hidden");
 
     }
 
@@ -1088,6 +1055,114 @@ async function showBuilderView() {
 
 
 // ======================================================
+// STORAGE HELPERS
+// ======================================================
+
+function getFileExtension(file, fallback) {
+
+    const name = file?.name || "";
+
+    const match = name.match(/\.([a-zA-Z0-9]+)$/);
+
+    if (match) return match[1].toLowerCase();
+
+    const mime = file?.type || "";
+
+    const mimeExtensions = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "audio/mpeg": "mp3",
+        "audio/mp3": "mp3",
+        "audio/mp4": "m4a",
+        "audio/x-m4a": "m4a",
+        "audio/wav": "wav",
+        "audio/webm": "webm",
+        "audio/ogg": "ogg",
+        "audio/aac": "aac"
+    };
+
+    return mimeExtensions[mime] || fallback;
+
+}
+
+
+async function uploadMediaFile(file, userId, folderId, prefix) {
+
+    if (!file) throw new Error("No media file was selected.");
+
+    if (file.size > MAX_MEDIA_SIZE) {
+
+        throw new Error("Media files must be 20 MB or smaller.");
+
+    }
+
+    const extension = getFileExtension(file, "bin");
+
+    const path =
+        `${userId}/${folderId}/${prefix}-${crypto.randomUUID()}.${extension}`;
+
+    const { error } = await supabaseClient.storage
+        .from(MEDIA_BUCKET)
+        .upload(path, file, {
+            contentType: file.type || "application/octet-stream",
+            upsert: false
+        });
+
+    if (error) throw error;
+
+    return path;
+
+}
+
+
+async function uploadMemoryImage(file, userId, folderId, index) {
+
+    const compressedImage = await compressImage(file);
+
+    const imagePath =
+        `${userId}/${folderId}/${index}-${crypto.randomUUID()}.jpg`;
+
+    const { error } = await supabaseClient.storage
+        .from(PHOTO_BUCKET)
+        .upload(imagePath, compressedImage, {
+            contentType: "image/jpeg",
+            upsert: false
+        });
+
+    if (error) throw error;
+
+    return imagePath;
+
+}
+
+
+async function copyStorageFile(sourceBucket, sourcePath, destinationBucket, destinationPath, contentType) {
+
+    const { data: blob, error: downloadError } =
+        await supabaseClient.storage
+            .from(sourceBucket)
+            .download(sourcePath);
+
+    if (downloadError) throw downloadError;
+
+    const { error: uploadError } = await supabaseClient.storage
+        .from(destinationBucket)
+        .upload(destinationPath, blob, {
+            contentType: contentType || blob.type || "application/octet-stream",
+            upsert: false
+        });
+
+    if (uploadError) throw uploadError;
+
+    return destinationPath;
+
+}
+
+
+// ======================================================
 // DRAFT STATUS
 // ======================================================
 
@@ -1095,9 +1170,7 @@ function setDraftStatus(message) {
 
     const status = $("draft-status");
 
-    if (status) {
-        status.innerText = message || "";
-    }
+    if (status) status.innerText = message || "";
 
 }
 
@@ -1108,22 +1181,12 @@ function setDraftStatus(message) {
 
 async function checkSavedDraft() {
 
-    // Guests cannot access saved drafts.
-
     if (isGuestUser) {
 
         currentDraftId = null;
 
-        const draftControls = $("draft-controls");
-        const restoreButton = $("restore-draft-btn");
-
-        if (draftControls) {
-            draftControls.classList.add("hidden");
-        }
-
-        if (restoreButton) {
-            restoreButton.classList.add("hidden");
-        }
+        $("draft-controls").classList.add("hidden");
+        $("restore-draft-btn").classList.add("hidden");
 
         setDraftStatus("");
 
@@ -1143,13 +1206,11 @@ async function checkSavedDraft() {
 
         if (error) throw error;
 
-        const restoreButton = $("restore-draft-btn");
-
         if (data) {
 
             currentDraftId = data.id;
 
-            restoreButton.classList.remove("hidden");
+            $("restore-draft-btn").classList.remove("hidden");
 
             setDraftStatus(
                 "A saved draft is available for your account."
@@ -1159,7 +1220,7 @@ async function checkSavedDraft() {
 
             currentDraftId = null;
 
-            restoreButton.classList.add("hidden");
+            $("restore-draft-btn").classList.add("hidden");
 
             setDraftStatus("");
 
@@ -1174,187 +1235,6 @@ async function checkSavedDraft() {
         );
 
     }
-
-}
-
-
-// ======================================================
-// DYNAMIC MEMORY CARDS
-// ======================================================
-
-function addMemoryCard(options = {}) {
-
-    const container = $("memory-cards-container");
-    const count = container.children.length + 1;
-
-    const card = document.createElement("div");
-
-    card.className = "memory-input-card";
-    card.dataset.existingImagePath = options.imagePath || "";
-
-    card.innerHTML = `
-        <div class="card-header-bar">
-            <div class="card-num">
-                ${String(count).padStart(2, "0")}
-            </div>
-
-            ${count > 1
-                ? '<button type="button" class="btn-remove-card">Remove</button>'
-                : ''
-            }
-        </div>
-
-        <label class="custom-file-upload">
-            <input
-                type="file"
-                class="slide-file"
-                accept="image/jpeg,image/png,image/webp"
-            />
-            <span class="file-name">Select Image</span>
-        </label>
-
-        <textarea
-            class="slide-msg"
-            placeholder="A tender memory, caption or story..."
-            rows="3"
-            required
-        ></textarea>
-    `;
-
-    const fileInput = card.querySelector(".slide-file");
-    const fileNameSpan = card.querySelector(".file-name");
-    const messageInput = card.querySelector(".slide-msg");
-
-    messageInput.value = options.message || "";
-
-    fileInput.addEventListener("change", (e) => {
-
-        const file = e.target.files[0];
-
-        if (!file) {
-
-            fileNameSpan.innerText = "Select Image";
-
-            return;
-
-        }
-
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-
-            showToast(
-                "Please select a JPG, PNG or WEBP image.",
-                "warning"
-            );
-
-            fileInput.value = "";
-            fileNameSpan.innerText = "Select Image";
-
-            return;
-
-        }
-
-        if (file.size > 5 * 1024 * 1024) {
-
-            showToast(
-                "Image must be smaller than 5 MB.",
-                "warning"
-            );
-
-            fileInput.value = "";
-            fileNameSpan.innerText = "Select Image";
-
-            return;
-
-        }
-
-        card.dataset.existingImagePath = "";
-
-        fileNameSpan.innerText =
-            file.name.length > 19
-                ? file.name.slice(0, 16) + "..."
-                : file.name;
-
-        const oldPreview = card.querySelector(".draft-image-preview");
-
-        if (oldPreview) oldPreview.remove();
-
-    });
-
-    if (options.imagePath) {
-
-        fileNameSpan.innerText = "Saved image restored";
-
-        showDraftImagePreview(card, options.imagePath);
-
-    }
-
-    const removeBtn = card.querySelector(".btn-remove-card");
-
-    if (removeBtn) {
-
-        removeBtn.addEventListener("click", () => {
-
-            card.remove();
-
-            renumberCards();
-
-        });
-
-    }
-
-    container.appendChild(card);
-
-}
-
-
-async function showDraftImagePreview(card, imagePath) {
-
-    try {
-
-        const { data, error } = await supabaseClient.storage
-            .from("surprise-photos")
-            .createSignedUrl(imagePath, 3600);
-
-        if (error) throw error;
-
-        const preview = document.createElement("img");
-
-        preview.className = "draft-image-preview";
-        preview.src = data.signedUrl;
-        preview.alt = "Saved memory image";
-
-        preview.style.display = "block";
-        preview.style.width = "100%";
-        preview.style.maxWidth = "300px";
-        preview.style.maxHeight = "220px";
-        preview.style.objectFit = "cover";
-        preview.style.borderRadius = "12px";
-        preview.style.margin = "12px 0";
-
-        const textarea = card.querySelector(".slide-msg");
-
-        textarea.before(preview);
-
-    } catch (error) {
-
-        console.error("Draft image preview error:", error);
-
-    }
-
-}
-
-
-function renumberCards() {
-
-    const cards = $("memory-cards-container")
-        .querySelectorAll(".memory-input-card");
-
-    cards.forEach((card, index) => {
-
-        card.querySelector(".card-num").innerText =
-            String(index + 1).padStart(2, "0");
-
-    });
 
 }
 
@@ -1433,37 +1313,736 @@ function compressImage(file, maxWidth = 900) {
 
 
 // ======================================================
-// SUPABASE IMAGE UPLOAD
+// MEMORY CARD PREVIEW
 // ======================================================
 
-async function uploadMemoryImage(file, userId, folderId, index) {
+function removeCardPreview(card) {
 
-    const compressedImage = await compressImage(file);
+    card.querySelectorAll(
+        ".draft-image-preview, .draft-video-preview"
+    ).forEach((element) => element.remove());
 
-    const imagePath =
-        `${userId}/${folderId}/${index}-${crypto.randomUUID()}.jpg`;
+}
 
-    const { error } = await supabaseClient.storage
-        .from("surprise-photos")
-        .upload(imagePath, compressedImage, {
-            contentType: "image/jpeg",
-            upsert: false
-        });
 
-    if (error) throw error;
+async function showDraftMediaPreview(card, mediaPath, mediaType) {
 
-    return imagePath;
+    try {
+
+        const bucket = mediaType === "video"
+            ? MEDIA_BUCKET
+            : PHOTO_BUCKET;
+
+        const { data, error } = await supabaseClient.storage
+            .from(bucket)
+            .createSignedUrl(mediaPath, 3600);
+
+        if (error) throw error;
+
+        let preview;
+
+        if (mediaType === "video") {
+
+            preview = document.createElement("video");
+
+            preview.className = "draft-video-preview";
+            preview.controls = true;
+            preview.playsInline = true;
+            preview.preload = "metadata";
+
+        } else {
+
+            preview = document.createElement("img");
+
+            preview.className = "draft-image-preview";
+            preview.alt = "Saved memory image";
+
+        }
+
+        preview.src = data.signedUrl;
+
+        preview.style.display = "block";
+        preview.style.width = "100%";
+        preview.style.maxWidth = "300px";
+        preview.style.maxHeight = "220px";
+        preview.style.objectFit = "cover";
+        preview.style.borderRadius = "12px";
+        preview.style.margin = "12px 0";
+
+        card.querySelector(".slide-msg").before(preview);
+
+    } catch (error) {
+
+        console.error("Draft media preview error:", error);
+
+    }
 
 }
 
 
 // ======================================================
-// SAVE DRAFT
+// DYNAMIC MEMORY CARDS
+// ======================================================
+
+function addMemoryCard(options = {}) {
+
+    const container = $("memory-cards-container");
+
+    const count = container.children.length + 1;
+
+    const card = document.createElement("div");
+
+    card.className = "memory-input-card";
+
+    card.dataset.existingMediaPath = options.mediaPath || options.imagePath || "";
+    card.dataset.mediaType = options.mediaType || "image";
+
+    const restoredType = options.mediaType || "image";
+
+    card.innerHTML = `
+        <div class="card-header-bar">
+            <div class="card-num">
+                ${String(count).padStart(2, "0")}
+            </div>
+
+            ${count > 1
+                ? '<button type="button" class="btn-remove-card">Remove</button>'
+                : ''
+            }
+        </div>
+
+        <label class="custom-file-upload">
+            <input
+                type="file"
+                class="slide-file"
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+            />
+            <span class="file-name">Select Photo or Video</span>
+        </label>
+
+        <p class="subtitle media-card-help">
+            Photos: up to 5 MB. Videos: up to 20 MB.
+        </p>
+
+        <textarea
+            class="slide-msg"
+            placeholder="A tender memory, caption or story..."
+            rows="3"
+            required
+        ></textarea>
+    `;
+
+    const fileInput = card.querySelector(".slide-file");
+    const fileNameSpan = card.querySelector(".file-name");
+    const messageInput = card.querySelector(".slide-msg");
+
+    messageInput.value = options.message || "";
+
+    fileInput.addEventListener("change", (e) => {
+
+        const file = e.target.files[0];
+
+        if (!file) return;
+
+        const isImage = IMAGE_TYPES.includes(file.type);
+        const isVideo = VIDEO_TYPES.includes(file.type);
+
+        if (!isImage && !isVideo) {
+
+            showToast(
+                "Please select a JPG, PNG, WEBP, MP4 or WEBM file.",
+                "warning"
+            );
+
+            fileInput.value = "";
+
+            return;
+
+        }
+
+        if (isImage && file.size > MAX_IMAGE_SIZE) {
+
+            showToast(
+                "Images must be smaller than 5 MB.",
+                "warning"
+            );
+
+            fileInput.value = "";
+
+            return;
+
+        }
+
+        if (isVideo && file.size > MAX_MEDIA_SIZE) {
+
+            showToast(
+                "Videos must be 20 MB or smaller.",
+                "warning"
+            );
+
+            fileInput.value = "";
+
+            return;
+
+        }
+
+        card.dataset.existingMediaPath = "";
+        card.dataset.mediaType = isVideo ? "video" : "image";
+
+        fileNameSpan.innerText =
+            file.name.length > 25
+                ? file.name.slice(0, 22) + "..."
+                : file.name;
+
+        removeCardPreview(card);
+
+        const previewUrl = URL.createObjectURL(file);
+
+        let preview;
+
+        if (isVideo) {
+
+            preview = document.createElement("video");
+
+            preview.className = "draft-video-preview";
+            preview.controls = true;
+            preview.playsInline = true;
+
+        } else {
+
+            preview = document.createElement("img");
+
+            preview.className = "draft-image-preview";
+            preview.alt = "Selected memory";
+
+        }
+
+        preview.src = previewUrl;
+
+        preview.style.display = "block";
+        preview.style.width = "100%";
+        preview.style.maxWidth = "300px";
+        preview.style.maxHeight = "220px";
+        preview.style.objectFit = "cover";
+        preview.style.borderRadius = "12px";
+        preview.style.margin = "12px 0";
+
+        messageInput.before(preview);
+
+    });
+
+    if (options.mediaPath || options.imagePath) {
+
+        fileNameSpan.innerText = restoredType === "video"
+            ? "Saved video restored"
+            : "Saved image restored";
+
+        showDraftMediaPreview(
+            card,
+            options.mediaPath || options.imagePath,
+            restoredType
+        );
+
+    }
+
+    const removeBtn = card.querySelector(".btn-remove-card");
+
+    if (removeBtn) {
+
+        removeBtn.addEventListener("click", () => {
+
+            card.remove();
+
+            renumberCards();
+
+        });
+
+    }
+
+    container.appendChild(card);
+
+}
+
+
+function renumberCards() {
+
+    const cards = $("memory-cards-container")
+        .querySelectorAll(".memory-input-card");
+
+    cards.forEach((card, index) => {
+
+        card.querySelector(".card-num").innerText =
+            String(index + 1).padStart(2, "0");
+
+    });
+
+}
+
+
+// ======================================================
+// MUSIC BUILDER CONTROLS
+// ======================================================
+
+function setupMusicControls() {
+
+    const choice = $("background-music-choice");
+
+    const uploadSection = $("custom-music-upload-section");
+
+    const fileInput = $("custom-background-music");
+
+    const preview = $("background-music-preview");
+
+    const removeButton = $("remove-background-music-btn");
+
+    choice.addEventListener("change", () => {
+
+        const isCustom = choice.value === "custom";
+
+        uploadSection.classList.toggle("hidden", !isCustom);
+
+        if (choice.value === "none") {
+
+            customMusicFile = null;
+            draftMusicPath = "";
+
+            preview.pause();
+            preview.removeAttribute("src");
+            preview.classList.add("hidden");
+
+            removeButton.classList.add("hidden");
+
+        }
+
+    });
+
+    fileInput.addEventListener("change", () => {
+
+        const file = fileInput.files[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("audio/") || !AUDIO_TYPES.includes(file.type)) {
+
+            showToast(
+                "Please choose a supported audio file such as MP3, M4A, WAV, OGG or WEBM.",
+                "warning"
+            );
+
+            fileInput.value = "";
+
+            return;
+
+        }
+
+        if (file.size > MAX_MEDIA_SIZE) {
+
+            showToast(
+                "Music files must be 20 MB or smaller.",
+                "warning"
+            );
+
+            fileInput.value = "";
+
+            return;
+
+        }
+
+        customMusicFile = file;
+        draftMusicPath = "";
+
+        if (currentMusicObjectUrl) {
+            URL.revokeObjectURL(currentMusicObjectUrl);
+        }
+
+        currentMusicObjectUrl = URL.createObjectURL(file);
+
+        preview.src = currentMusicObjectUrl;
+        preview.classList.remove("hidden");
+
+        removeButton.classList.remove("hidden");
+
+        showToast("Background music selected.", "success");
+
+    });
+
+    removeButton.addEventListener("click", () => {
+
+        customMusicFile = null;
+        draftMusicPath = "";
+
+        fileInput.value = "";
+
+        preview.pause();
+        preview.removeAttribute("src");
+        preview.classList.add("hidden");
+
+        removeButton.classList.add("hidden");
+
+        choice.value = "none";
+        uploadSection.classList.add("hidden");
+
+        showToast("Uploaded background music removed.", "info");
+
+    });
+
+}
+
+
+async function restoreMusicPreview(path) {
+
+    if (!path) return;
+
+    try {
+
+        const { data, error } = await supabaseClient.storage
+            .from(MEDIA_BUCKET)
+            .createSignedUrl(path, 3600);
+
+        if (error) throw error;
+
+        $("background-music-preview").src = data.signedUrl;
+
+        $("background-music-preview").classList.remove("hidden");
+
+        $("remove-background-music-btn").classList.remove("hidden");
+
+    } catch (error) {
+
+        console.error("Music preview error:", error);
+
+    }
+
+}
+
+
+// ======================================================
+// VOICE NOTE BUILDER CONTROLS
+// ======================================================
+
+function stopRecordingStream() {
+
+    if (recordingStream) {
+
+        recordingStream.getTracks().forEach((track) => track.stop());
+
+        recordingStream = null;
+
+    }
+
+}
+
+
+function clearVoicePreview() {
+
+    const recordedPreview = $("voice-recording-preview");
+    const uploadedPreview = $("uploaded-voice-preview");
+
+    recordedPreview.pause();
+    recordedPreview.removeAttribute("src");
+    recordedPreview.classList.add("hidden");
+
+    uploadedPreview.pause();
+    uploadedPreview.removeAttribute("src");
+    uploadedPreview.classList.add("hidden");
+
+}
+
+
+function setupVoiceRecorderControls() {
+
+    const startButton = $("start-voice-recording-btn");
+    const stopButton = $("stop-voice-recording-btn");
+
+    const status = $("voice-recording-status");
+
+    const recordedPreview = $("voice-recording-preview");
+
+    const removeRecordedButton = $("remove-recorded-voice-btn");
+
+    const uploadInput = $("voice-note-upload");
+
+    const uploadedPreview = $("uploaded-voice-preview");
+
+    const removeUploadedButton = $("remove-uploaded-voice-btn");
+
+
+    startButton.addEventListener("click", async () => {
+
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+
+            showToast(
+                "Your browser does not support microphone recording. You can upload an audio file instead.",
+                "warning",
+                6000
+            );
+
+            return;
+
+        }
+
+        try {
+
+            stopRecordingStream();
+
+            recordingStream = await navigator.mediaDevices.getUserMedia({
+                audio: true
+            });
+
+            recordedAudioChunks = [];
+
+            let recorderOptions = {};
+
+            if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+
+                recorderOptions.mimeType = "audio/webm;codecs=opus";
+
+            } else if (MediaRecorder.isTypeSupported("audio/webm")) {
+
+                recorderOptions.mimeType = "audio/webm";
+
+            } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
+
+                recorderOptions.mimeType = "audio/mp4";
+
+            }
+
+            mediaRecorder = new MediaRecorder(
+                recordingStream,
+                recorderOptions
+            );
+
+            mediaRecorder.addEventListener("dataavailable", (event) => {
+
+                if (event.data && event.data.size > 0) {
+                    recordedAudioChunks.push(event.data);
+                }
+
+            });
+
+            mediaRecorder.addEventListener("stop", () => {
+
+                stopRecordingStream();
+
+                const mimeType =
+                    mediaRecorder.mimeType || "audio/webm";
+
+                const extension =
+                    mimeType.includes("mp4") ? "m4a" : "webm";
+
+                const blob = new Blob(recordedAudioChunks, {
+                    type: mimeType
+                });
+
+                if (blob.size > MAX_MEDIA_SIZE) {
+
+                    voiceNoteFile = null;
+
+                    status.innerText =
+                        "Recording exceeded the 20 MB limit. Please record a shorter message.";
+
+                    showToast(
+                        "Recording is too large. Please record a shorter voice note.",
+                        "warning"
+                    );
+
+                    return;
+
+                }
+
+                voiceNoteFile = new File(
+                    [blob],
+                    `voice-note-${Date.now()}.${extension}`,
+                    { type: mimeType }
+                );
+
+                draftVoicePath = "";
+
+                if (currentVoiceObjectUrl) {
+                    URL.revokeObjectURL(currentVoiceObjectUrl);
+                }
+
+                currentVoiceObjectUrl = URL.createObjectURL(blob);
+
+                recordedPreview.src = currentVoiceObjectUrl;
+
+                recordedPreview.classList.remove("hidden");
+
+                removeRecordedButton.classList.remove("hidden");
+
+                uploadInput.value = "";
+
+                uploadedPreview.pause();
+                uploadedPreview.removeAttribute("src");
+                uploadedPreview.classList.add("hidden");
+
+                removeUploadedButton.classList.add("hidden");
+
+                status.innerText = "Voice note recorded successfully.";
+
+                showToast("Your voice note has been recorded.", "success");
+
+            });
+
+            mediaRecorder.start();
+
+            startButton.classList.add("hidden");
+
+            stopButton.classList.remove("hidden");
+            stopButton.disabled = false;
+
+            status.innerText = "Recording in progress...";
+
+        } catch (error) {
+
+            console.error("Recording error:", error);
+
+            showToast(
+                "Could not access your microphone. Please allow microphone permission or upload an audio file.",
+                "error",
+                6000
+            );
+
+            status.innerText = "Microphone access was unavailable.";
+
+            stopRecordingStream();
+
+        }
+
+    });
+
+
+    stopButton.addEventListener("click", () => {
+
+        if (mediaRecorder && mediaRecorder.state !== "inactive") {
+
+            mediaRecorder.stop();
+
+        }
+
+        stopButton.classList.add("hidden");
+
+        startButton.classList.remove("hidden");
+
+        stopButton.disabled = true;
+
+    });
+
+
+    removeRecordedButton.addEventListener("click", () => {
+
+        voiceNoteFile = null;
+        draftVoicePath = "";
+
+        recordedPreview.pause();
+        recordedPreview.removeAttribute("src");
+        recordedPreview.classList.add("hidden");
+
+        removeRecordedButton.classList.add("hidden");
+
+        status.innerText = "Recording removed.";
+
+        showToast("Recorded voice note removed.", "info");
+
+    });
+
+
+    uploadInput.addEventListener("change", () => {
+
+        const file = uploadInput.files[0];
+
+        if (!file) return;
+
+        if (!AUDIO_TYPES.includes(file.type)) {
+
+            showToast(
+                "Please upload a supported audio file.",
+                "warning"
+            );
+
+            uploadInput.value = "";
+
+            return;
+
+        }
+
+        if (file.size > MAX_MEDIA_SIZE) {
+
+            showToast(
+                "Voice notes must be 20 MB or smaller.",
+                "warning"
+            );
+
+            uploadInput.value = "";
+
+            return;
+
+        }
+
+        voiceNoteFile = file;
+        draftVoicePath = "";
+
+        if (currentVoiceObjectUrl) {
+            URL.revokeObjectURL(currentVoiceObjectUrl);
+        }
+
+        currentVoiceObjectUrl = URL.createObjectURL(file);
+
+        uploadedPreview.src = currentVoiceObjectUrl;
+
+        uploadedPreview.classList.remove("hidden");
+
+        removeUploadedButton.classList.remove("hidden");
+
+        recordedPreview.pause();
+        recordedPreview.removeAttribute("src");
+        recordedPreview.classList.add("hidden");
+
+        removeRecordedButton.classList.add("hidden");
+
+        status.innerText = "Uploaded voice note selected.";
+
+        showToast("Voice note uploaded successfully.", "success");
+
+    });
+
+
+    removeUploadedButton.addEventListener("click", () => {
+
+        voiceNoteFile = null;
+        draftVoicePath = "";
+
+        uploadInput.value = "";
+
+        uploadedPreview.pause();
+        uploadedPreview.removeAttribute("src");
+        uploadedPreview.classList.add("hidden");
+
+        removeUploadedButton.classList.add("hidden");
+
+        status.innerText = "Uploaded voice note removed.";
+
+        showToast("Uploaded voice note removed.", "info");
+
+    });
+
+}
+
+
+function setupMediaBuilderHandlers() {
+
+    setupMusicControls();
+
+    setupVoiceRecorderControls();
+
+}
+
+
+// ======================================================
+// DRAFT SAVE
 // ======================================================
 
 async function saveDraft(showAlert = true) {
-
-    // Guests are not allowed to save drafts.
 
     if (isGuestUser) {
 
@@ -1499,8 +2078,7 @@ async function saveDraft(showAlert = true) {
 
     if (fetchError) throw fetchError;
 
-    const draftId =
-        existingDraft?.id || crypto.randomUUID();
+    const draftId = existingDraft?.id || crypto.randomUUID();
 
     const draftCards = [];
 
@@ -1510,42 +2088,93 @@ async function saveDraft(showAlert = true) {
 
         const file = card.querySelector(".slide-file").files[0];
 
-        const message =
-            card.querySelector(".slide-msg").value.trim();
+        const message = card.querySelector(".slide-msg").value.trim();
 
-        let imagePath = card.dataset.existingImagePath || "";
+        const mediaType = card.dataset.mediaType || "image";
+
+        let mediaPath = card.dataset.existingMediaPath || "";
 
         if (file) {
 
-            if (file.size > 5 * 1024 * 1024) {
+            if (mediaType === "image") {
 
-                throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+                if (!IMAGE_TYPES.includes(file.type)) {
+                    throw new Error(`Invalid image format in memory ${i + 1}.`);
+                }
+
+                if (file.size > MAX_IMAGE_SIZE) {
+                    throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+                }
+
+                mediaPath = await uploadMemoryImage(
+                    file,
+                    user.id,
+                    `drafts/${draftId}`,
+                    i
+                );
+
+            } else {
+
+                if (!VIDEO_TYPES.includes(file.type)) {
+                    throw new Error(`Invalid video format in memory ${i + 1}.`);
+                }
+
+                if (file.size > MAX_MEDIA_SIZE) {
+                    throw new Error(`Video ${i + 1} exceeds the 20 MB limit.`);
+                }
+
+                mediaPath = await uploadMediaFile(
+                    file,
+                    user.id,
+                    `drafts/${draftId}`,
+                    `video-${i}`
+                );
 
             }
 
-            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-
-                throw new Error(`Invalid image format in memory ${i + 1}.`);
-
-            }
-
-            imagePath = await uploadMemoryImage(
-                file,
-                user.id,
-                `drafts/${draftId}`,
-                i
-            );
-
-            card.dataset.existingImagePath = imagePath;
+            card.dataset.existingMediaPath = mediaPath;
 
         }
 
         draftCards.push({
-            image_path: imagePath,
-            message: message
+            media_path: mediaPath,
+            image_path: mediaType === "image" ? mediaPath : "",
+            media_type: mediaType,
+            message
         });
 
     }
+
+
+    // SAVE CUSTOM BACKGROUND MUSIC
+
+    if (customMusicFile) {
+
+        draftMusicPath = await uploadMediaFile(
+            customMusicFile,
+            user.id,
+            `drafts/${draftId}`,
+            "background-music"
+        );
+
+    }
+
+
+    // SAVE VOICE NOTE
+
+    if (voiceNoteFile) {
+
+        draftVoicePath = await uploadMediaFile(
+            voiceNoteFile,
+            user.id,
+            `drafts/${draftId}`,
+            "voice-note"
+        );
+
+    }
+
+
+    const musicChoice = $("background-music-choice").value;
 
     const draftData = {
 
@@ -1563,9 +2192,17 @@ async function saveDraft(showAlert = true) {
 
         final_wish: $("custom-final-wish").value.trim(),
 
+        background_music_track: musicChoice,
+
+        background_music_path:
+            musicChoice === "custom" ? draftMusicPath : "",
+
+        voice_note_path: draftVoicePath,
+
         cards: draftCards
 
     };
+
 
     const { error: saveError } = await supabaseClient
         .from("surprise_drafts")
@@ -1584,11 +2221,7 @@ async function saveDraft(showAlert = true) {
 
     currentDraftId = draftId;
 
-    const restoreButton = $("restore-draft-btn");
-
-    if (restoreButton) {
-        restoreButton.classList.remove("hidden");
-    }
+    $("restore-draft-btn").classList.remove("hidden");
 
     setDraftStatus(
         "Draft saved successfully. Your work is safe in your account."
@@ -1649,38 +2282,25 @@ async function restoreDraft() {
 
         if (error) throw error;
 
-        if (!data) {
+        if (!data) throw new Error("No saved draft was found.");
 
-            throw new Error("No saved draft was found.");
-
-        }
-
-        const draft = data.draft_data;
+        const draft = data.draft_data || {};
 
         isRestoringDraft = true;
 
         currentDraftId = data.id;
 
-        $("target-name").value =
-            draft.recipient_name || "";
+        $("target-name").value = draft.recipient_name || "";
+        $("target-nickname").value = draft.nickname || "";
+        $("target-dob").value = draft.recipient_birthday || "";
+        $("target-boom-time").value = draft.unlock_at || "";
 
-        $("target-nickname").value =
-            draft.nickname || "";
+        $("custom-headline").value = draft.headline || "";
+        $("custom-midnight-sub").value = draft.midnight_sub || "";
+        $("custom-final-wish").value = draft.final_wish || "";
 
-        $("target-dob").value =
-            draft.recipient_birthday || "";
 
-        $("target-boom-time").value =
-            draft.unlock_at || "";
-
-        $("custom-headline").value =
-            draft.headline || "";
-
-        $("custom-midnight-sub").value =
-            draft.midnight_sub || "";
-
-        $("custom-final-wish").value =
-            draft.final_wish || "";
+        // RESTORE CARDS
 
         const container = $("memory-cards-container");
 
@@ -1690,9 +2310,19 @@ async function restoreDraft() {
 
         for (const card of cards) {
 
+            const mediaPath =
+                card.media_path || card.image_path || "";
+
             addMemoryCard({
-                imagePath: card.image_path,
-                message: card.message
+
+                mediaPath,
+
+                imagePath: card.image_path || "",
+
+                mediaType: card.media_type || "image",
+
+                message: card.message || ""
+
             });
 
         }
@@ -1700,6 +2330,68 @@ async function restoreDraft() {
         if (!cards.length) {
             addMemoryCard();
         }
+
+
+        // RESTORE MUSIC
+
+        customMusicFile = null;
+
+        draftMusicPath = draft.background_music_path || "";
+
+        const musicChoice =
+            draft.background_music_track || "none";
+
+        $("background-music-choice").value = musicChoice;
+
+        $("custom-music-upload-section").classList.toggle(
+            "hidden",
+            musicChoice !== "custom"
+        );
+
+        if (musicChoice === "custom" && draftMusicPath) {
+
+            await restoreMusicPreview(draftMusicPath);
+
+        }
+
+
+        // RESTORE VOICE NOTE
+
+        voiceNoteFile = null;
+
+        draftVoicePath = draft.voice_note_path || "";
+
+        clearVoicePreview();
+
+        $("voice-note-upload").value = "";
+
+        if (draftVoicePath) {
+
+            const { data: voiceData, error: voiceError } =
+                await supabaseClient.storage
+                    .from(MEDIA_BUCKET)
+                    .createSignedUrl(draftVoicePath, 3600);
+
+            if (voiceError) throw voiceError;
+
+            $("uploaded-voice-preview").src = voiceData.signedUrl;
+
+            $("uploaded-voice-preview").classList.remove("hidden");
+
+            $("remove-uploaded-voice-btn").classList.remove("hidden");
+
+            $("voice-recording-status").innerText =
+                "Saved voice note restored.";
+
+        } else {
+
+            $("voice-recording-status").innerText =
+                "No saved voice note.";
+
+            $("remove-uploaded-voice-btn").classList.add("hidden");
+
+        }
+
 
         isRestoringDraft = false;
 
@@ -1753,7 +2445,7 @@ function setupBuilderHandlers() {
     });
 
 
-    // SAVE DRAFT BUTTON
+    // SAVE DRAFT
 
     $("save-draft-btn").addEventListener("click", async () => {
 
@@ -1796,7 +2488,7 @@ function setupBuilderHandlers() {
     });
 
 
-    // RESTORE DRAFT BUTTON
+    // RESTORE DRAFT
 
     $("restore-draft-btn").addEventListener("click", async () => {
 
@@ -1833,23 +2525,19 @@ function setupBuilderHandlers() {
         const nickname = $("target-nickname").value.trim();
 
         const dob = $("target-dob").value;
-
         const boomTimeInput = $("target-boom-time").value;
 
         const headline = $("custom-headline").value.trim();
         const midnightSub = $("custom-midnight-sub").value.trim();
         const finalWish = $("custom-final-wish").value.trim();
 
-        const cardElements = document.querySelectorAll(
-            ".memory-input-card"
+        const cardElements = Array.from(
+            document.querySelectorAll(".memory-input-card")
         );
 
         if (cardElements.length === 0) {
 
-            showToast(
-                "Please add at least one memory.",
-                "warning"
-            );
+            showToast("Please add at least one memory.", "warning");
 
             return;
 
@@ -1863,7 +2551,9 @@ function setupBuilderHandlers() {
         submitBtn.innerText = "Creating your surprise...";
 
         let createdSurpriseId = null;
-        let uploadedPaths = [];
+
+        const uploadedPhotoPaths = [];
+        const uploadedMediaPaths = [];
 
         try {
 
@@ -1877,7 +2567,10 @@ function setupBuilderHandlers() {
                     card.querySelector(".slide-file").files[0];
 
                 const existingPath =
-                    card.dataset.existingImagePath || "";
+                    card.dataset.existingMediaPath || "";
+
+                const mediaType =
+                    card.dataset.mediaType || "image";
 
                 const message =
                     card.querySelector(".slide-msg").value.trim();
@@ -1885,7 +2578,7 @@ function setupBuilderHandlers() {
                 if (!file && !existingPath) {
 
                     throw new Error(
-                        `Please choose an image for card ${i + 1}.`
+                        `Please choose a photo or video for card ${i + 1}.`
                     );
 
                 }
@@ -1898,29 +2591,79 @@ function setupBuilderHandlers() {
 
                 }
 
-                if (file && file.size > 5 * 1024 * 1024) {
+                if (mediaType === "image" && file) {
 
-                    throw new Error(
-                        `Image ${i + 1} exceeds the 5 MB limit.`
-                    );
+                    if (!IMAGE_TYPES.includes(file.type)) {
+                        throw new Error(`Invalid image format in card ${i + 1}.`);
+                    }
+
+                    if (file.size > MAX_IMAGE_SIZE) {
+                        throw new Error(`Image ${i + 1} exceeds the 5 MB limit.`);
+                    }
+
+                }
+
+                if (mediaType === "video" && file) {
+
+                    if (!VIDEO_TYPES.includes(file.type)) {
+                        throw new Error(`Invalid video format in card ${i + 1}.`);
+                    }
+
+                    if (file.size > MAX_MEDIA_SIZE) {
+                        throw new Error(`Video ${i + 1} exceeds the 20 MB limit.`);
+                    }
 
                 }
 
                 cards.push({
                     file,
                     existingPath,
+                    mediaType,
                     message
                 });
 
             }
 
+
+            // VALIDATE MUSIC
+
+            const musicChoice = $("background-music-choice").value;
+
+            if (musicChoice === "custom" && !customMusicFile && !draftMusicPath) {
+
+                throw new Error(
+                    "Please upload a background music file or choose another music option."
+                );
+
+            }
+
+            if (customMusicFile && !AUDIO_TYPES.includes(customMusicFile.type)) {
+
+                throw new Error("Unsupported background music format.");
+
+            }
+
+
+            // VALIDATE VOICE NOTE
+
+            if (voiceNoteFile && !AUDIO_TYPES.includes(voiceNoteFile.type)) {
+
+                throw new Error("Unsupported voice note format.");
+
+            }
+
+
             const unlockDate = new Date(boomTimeInput);
 
             if (Number.isNaN(unlockDate.getTime())) {
 
-                throw new Error(
-                    "Please select a valid unlock date and time."
-                );
+                throw new Error("Please select a valid unlock date and time.");
+
+            }
+
+            if (unlockDate.getTime() <= Date.now()) {
+
+                throw new Error("Please select a future unlock time.");
 
             }
 
@@ -1930,7 +2673,8 @@ function setupBuilderHandlers() {
                 3000
             );
 
-            // 1. CREATE SURPRISE
+
+            // 1. CREATE SURPRISE ROW
 
             const { data: surprise, error: surpriseError } =
                 await supabaseClient
@@ -1938,13 +2682,25 @@ function setupBuilderHandlers() {
                     .insert({
 
                         owner_id: user.id,
+
                         recipient_name: name,
+
                         nickname: nickname,
+
                         recipient_birthday: dob,
+
                         unlock_at: unlockDate.toISOString(),
+
                         headline: headline,
+
                         midnight_sub: midnightSub,
-                        final_wish: finalWish
+
+                        final_wish: finalWish,
+
+                        background_music_track:
+                            musicChoice === "custom" || musicChoice === "none"
+                                ? null
+                                : musicChoice
 
                     })
                     .select("id, share_token")
@@ -1954,53 +2710,92 @@ function setupBuilderHandlers() {
 
             createdSurpriseId = surprise.id;
 
-            // 2. UPLOAD OR COPY PHOTOS
+
+            // 2. UPLOAD OR COPY MEMORY MEDIA
 
             const slideRecords = [];
 
             for (let i = 0; i < cards.length; i++) {
 
-                let imagePath;
+                const card = cards[i];
 
-                if (cards[i].file) {
+                let mediaPath;
 
-                    imagePath = await uploadMemoryImage(
-                        cards[i].file,
-                        user.id,
-                        surprise.id,
-                        i
-                    );
+                if (card.mediaType === "image") {
+
+                    if (card.file) {
+
+                        mediaPath = await uploadMemoryImage(
+                            card.file,
+                            user.id,
+                            surprise.id,
+                            i
+                        );
+
+                    } else {
+
+                        mediaPath = `${user.id}/${surprise.id}/${i}-${crypto.randomUUID()}.jpg`;
+
+                        await copyStorageFile(
+                            PHOTO_BUCKET,
+                            card.existingPath,
+                            PHOTO_BUCKET,
+                            mediaPath,
+                            "image/jpeg"
+                        );
+
+                    }
+
+                    uploadedPhotoPaths.push(mediaPath);
 
                 } else {
 
-                    const { data: imageBlob, error: downloadError } =
-                        await supabaseClient.storage
-                            .from("surprise-photos")
-                            .download(cards[i].existingPath);
+                    if (card.file) {
 
-                    if (downloadError) throw downloadError;
+                        mediaPath = await uploadMediaFile(
+                            card.file,
+                            user.id,
+                            surprise.id,
+                            `video-${i}`
+                        );
 
-                    imagePath = await uploadMemoryImage(
-                        imageBlob,
-                        user.id,
-                        surprise.id,
-                        i
-                    );
+                    } else {
+
+                        const extension =
+                            card.existingPath.split(".").pop() || "mp4";
+
+                        mediaPath =
+                            `${user.id}/${surprise.id}/video-${i}-${crypto.randomUUID()}.${extension}`;
+
+                        await copyStorageFile(
+                            MEDIA_BUCKET,
+                            card.existingPath,
+                            MEDIA_BUCKET,
+                            mediaPath
+                        );
+
+                    }
+
+                    uploadedMediaPaths.push(mediaPath);
 
                 }
-
-                uploadedPaths.push(imagePath);
 
                 slideRecords.push({
 
                     surprise_id: surprise.id,
+
                     position: i,
-                    image_path: imagePath,
-                    message: cards[i].message
+
+                    image_path: mediaPath,
+
+                    media_type: card.mediaType,
+
+                    message: card.message
 
                 });
 
             }
+
 
             // 3. SAVE SLIDES
 
@@ -2011,7 +2806,98 @@ function setupBuilderHandlers() {
 
             if (slidesError) throw slidesError;
 
-            // 4. GENERATE SHARE LINK
+
+            // 4. UPLOAD CUSTOM MUSIC
+
+            let finalMusicPath = null;
+
+            if (musicChoice === "custom") {
+
+                if (customMusicFile) {
+
+                    finalMusicPath = await uploadMediaFile(
+                        customMusicFile,
+                        user.id,
+                        surprise.id,
+                        "background-music"
+                    );
+
+                } else if (draftMusicPath) {
+
+                    const extension =
+                        draftMusicPath.split(".").pop() || "mp3";
+
+                    finalMusicPath =
+                        `${user.id}/${surprise.id}/background-music-${crypto.randomUUID()}.${extension}`;
+
+                    await copyStorageFile(
+                        MEDIA_BUCKET,
+                        draftMusicPath,
+                        MEDIA_BUCKET,
+                        finalMusicPath
+                    );
+
+                }
+
+                if (finalMusicPath) {
+                    uploadedMediaPaths.push(finalMusicPath);
+                }
+
+            }
+
+
+            // 5. UPLOAD FINAL VOICE NOTE
+
+            let finalVoicePath = null;
+
+            if (voiceNoteFile) {
+
+                finalVoicePath = await uploadMediaFile(
+                    voiceNoteFile,
+                    user.id,
+                    surprise.id,
+                    "voice-note"
+                );
+
+            } else if (draftVoicePath) {
+
+                const extension =
+                    draftVoicePath.split(".").pop() || "webm";
+
+                finalVoicePath =
+                    `${user.id}/${surprise.id}/voice-note-${crypto.randomUUID()}.${extension}`;
+
+                await copyStorageFile(
+                    MEDIA_BUCKET,
+                    draftVoicePath,
+                    MEDIA_BUCKET,
+                    finalVoicePath
+                );
+
+            }
+
+            if (finalVoicePath) {
+                uploadedMediaPaths.push(finalVoicePath);
+            }
+
+
+            // 6. UPDATE SURPRISE MEDIA PATHS
+
+            const { error: updateError } = await supabaseClient
+                .from("surprises")
+                .update({
+
+                    background_music_path: finalMusicPath,
+
+                    voice_note_path: finalVoicePath
+
+                })
+                .eq("id", surprise.id);
+
+            if (updateError) throw updateError;
+
+
+            // 7. GENERATE PRIVATE SHARE LINK
 
             const link =
                 `${window.location.origin}${window.location.pathname}?id=${encodeURIComponent(surprise.share_token)}`;
@@ -2024,8 +2910,8 @@ function setupBuilderHandlers() {
                 behavior: "smooth"
             });
 
-            // 5. REMOVE SAVED DRAFT AFTER SUCCESSFUL PUBLISHING.
-            // For guests, this function safely returns without querying drafts.
+
+            // 8. CLEAN UP DRAFT AFTER SUCCESS
 
             await deleteCurrentDraft();
 
@@ -2041,13 +2927,26 @@ function setupBuilderHandlers() {
 
             if (createdSurpriseId) {
 
-                if (uploadedPaths.length > 0) {
+                if (uploadedPhotoPaths.length) {
 
                     await supabaseClient.storage
-                        .from("surprise-photos")
-                        .remove(uploadedPaths);
+                        .from(PHOTO_BUCKET)
+                        .remove(uploadedPhotoPaths);
 
                 }
+
+                if (uploadedMediaPaths.length) {
+
+                    await supabaseClient.storage
+                        .from(MEDIA_BUCKET)
+                        .remove(uploadedMediaPaths);
+
+                }
+
+                await supabaseClient
+                    .from("surprise_slides")
+                    .delete()
+                    .eq("surprise_id", createdSurpriseId);
 
                 await supabaseClient
                     .from("surprises")
@@ -2074,7 +2973,7 @@ function setupBuilderHandlers() {
     });
 
 
-    // COPY SHARE LINK
+    // COPY LINK
 
     $("copy-link-btn").addEventListener("click", async () => {
 
@@ -2107,16 +3006,12 @@ function setupBuilderHandlers() {
 
 
 // ======================================================
-// DELETE CURRENT DRAFT AFTER PUBLISHING
+// DELETE CURRENT DRAFT
 // ======================================================
 
 async function deleteCurrentDraft() {
 
-    // Guests have no drafts to delete.
-
-    if (isGuestUser) return;
-
-    if (!currentUserId) return;
+    if (isGuestUser || !currentUserId) return;
 
     const { data: draft, error: fetchError } =
         await supabaseClient
@@ -2135,21 +3030,43 @@ async function deleteCurrentDraft() {
 
     if (!draft) return;
 
-    const paths = (draft.draft_data?.cards || [])
-        .map(card => card.image_path)
+    const draftData = draft.draft_data || {};
+
+    const photoPaths = (draftData.cards || [])
+        .filter(card => (card.media_type || "image") === "image")
+        .map(card => card.media_path || card.image_path)
         .filter(Boolean);
 
-    if (paths.length) {
+    const mediaPaths = (draftData.cards || [])
+        .filter(card => card.media_type === "video")
+        .map(card => card.media_path || card.image_path)
+        .filter(Boolean);
 
-        const { error: storageError } = await supabaseClient.storage
-            .from("surprise-photos")
-            .remove(paths);
+    if (draftData.background_music_path) {
+        mediaPaths.push(draftData.background_music_path);
+    }
 
-        if (storageError) {
+    if (draftData.voice_note_path) {
+        mediaPaths.push(draftData.voice_note_path);
+    }
 
-            console.error("Draft photo cleanup error:", storageError);
+    if (photoPaths.length) {
 
-        }
+        const { error } = await supabaseClient.storage
+            .from(PHOTO_BUCKET)
+            .remove(photoPaths);
+
+        if (error) console.error("Draft photo cleanup error:", error);
+
+    }
+
+    if (mediaPaths.length) {
+
+        const { error } = await supabaseClient.storage
+            .from(MEDIA_BUCKET)
+            .remove(mediaPaths);
+
+        if (error) console.error("Draft media cleanup error:", error);
 
     }
 
@@ -2176,7 +3093,7 @@ async function deleteCurrentDraft() {
 
 
 // ======================================================
-// RECEIVER: FETCH DATA FROM EDGE FUNCTION
+// RECEIVER: FETCH DATA
 // ======================================================
 
 async function requestSurpriseData() {
@@ -2215,9 +3132,7 @@ async function loadReceiverSurprise(shareToken) {
     $("builder-screen").classList.add("hidden");
 
     document.querySelectorAll(".creator-footer").forEach((el) => {
-
         el.classList.add("hidden");
-
     });
 
     $("ambient-bg").classList.add("receiver-pink-theme");
@@ -2233,26 +3148,42 @@ async function loadReceiverSurprise(shareToken) {
         const boomTime = new Date(surprise.unlock_at).getTime();
 
         if (!Number.isFinite(boomTime)) {
-
             throw new Error("Invalid surprise unlock time.");
-
         }
 
         currentSurprise = {
 
             name: surprise.recipient_name,
+
             nickname: surprise.nickname || "",
+
             dob: surprise.recipient_birthday,
-            boomTime: boomTime,
+
+            boomTime,
+
             headline: null,
+
             midnightSub: null,
+
             finalWish: null,
-            slides: []
+
+            slides: [],
+
+            backgroundMusicTrack:
+                surprise.background_music_track || "none",
+
+            backgroundMusicUrl:
+                surprise.background_music_url || null,
+
+            voiceNoteUrl:
+                surprise.voice_note_url || null
 
         };
 
         $("recv-name-1").innerText = currentSurprise.name;
+
         $("recv-name-badge").innerText = currentSurprise.name;
+
         $("recv-nickname").innerText = currentSurprise.nickname;
 
         if (data.locked) {
@@ -2276,9 +3207,7 @@ async function loadReceiverSurprise(shareToken) {
         );
 
         setTimeout(() => {
-
             window.location.href = window.location.pathname;
-
         }, 3500);
 
     }
@@ -2287,7 +3216,7 @@ async function loadReceiverSurprise(shareToken) {
 
 
 // ======================================================
-// RECEIVER: LOAD CONTENT AFTER UNLOCK
+// RECEIVER: REVEAL CONTENT
 // ======================================================
 
 async function revealSurprise() {
@@ -2309,12 +3238,11 @@ async function revealSurprise() {
         }
 
         const surprise = data.surprise;
+
         const slides = data.slides || [];
 
         if (!slides.length) {
-
             throw new Error("No memory cards were found.");
-
         }
 
         currentSurprise.headline =
@@ -2326,9 +3254,24 @@ async function revealSurprise() {
         currentSurprise.finalWish =
             surprise.final_wish || "";
 
+        currentSurprise.backgroundMusicTrack =
+            surprise.background_music_track || "none";
+
+        currentSurprise.backgroundMusicUrl =
+            surprise.background_music_url || null;
+
+        currentSurprise.voiceNoteUrl =
+            surprise.voice_note_url || null;
+
         currentSurprise.slides = slides.map((slide) => ({
 
-            image: slide.image_url,
+            mediaType: slide.media_type || "image",
+
+            mediaUrl:
+                slide.media_url ||
+                slide.video_url ||
+                slide.image_url,
+
             message: slide.message
 
         }));
@@ -2362,6 +3305,178 @@ async function revealSurprise() {
         isRevealing = false;
 
     }
+
+}
+
+
+// ======================================================
+// BACKGROUND MUSIC: GENERATED AMBIENT PRESETS
+// ======================================================
+
+function stopGeneratedMusic() {
+
+    backgroundAudioNodes.forEach((node) => {
+
+        try {
+            node.stop();
+        } catch (error) {
+            // Node may already have stopped.
+        }
+
+        try {
+            node.disconnect();
+        } catch (error) {
+            // Already disconnected.
+        }
+
+    });
+
+    backgroundAudioNodes = [];
+
+    if (backgroundAudioContext) {
+
+        backgroundAudioContext.close().catch(() => {});
+
+        backgroundAudioContext = null;
+
+    }
+
+}
+
+
+async function startGeneratedMusic(trackName) {
+
+    stopGeneratedMusic();
+
+    const presets = {
+
+        "gentle-piano": [261.63, 329.63, 392.00],
+
+        "dreamy-ambient": [220.00, 261.63, 329.63],
+
+        "soft-romantic": [246.94, 293.66, 369.99],
+
+        "celebration": [261.63, 329.63, 440.00]
+
+    };
+
+    const frequencies = presets[trackName];
+
+    if (!frequencies) return;
+
+    const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) {
+
+        showToast(
+            "Your browser does not support generated background music.",
+            "warning"
+        );
+
+        return;
+
+    }
+
+    try {
+
+        backgroundAudioContext = new AudioContextClass();
+
+        if (backgroundAudioContext.state === "suspended") {
+            await backgroundAudioContext.resume();
+        }
+
+        const masterGain = backgroundAudioContext.createGain();
+
+        masterGain.gain.setValueAtTime(
+            0,
+            backgroundAudioContext.currentTime
+        );
+
+        masterGain.gain.linearRampToValueAtTime(
+            0.035,
+            backgroundAudioContext.currentTime + 2
+        );
+
+        masterGain.connect(backgroundAudioContext.destination);
+
+        backgroundAudioNodes.push(masterGain);
+
+        frequencies.forEach((frequency, index) => {
+
+            const oscillator = backgroundAudioContext.createOscillator();
+
+            const gain = backgroundAudioContext.createGain();
+
+            oscillator.type = "sine";
+
+            oscillator.frequency.value = frequency;
+
+            gain.gain.value = index === 0 ? 0.45 : 0.25;
+
+            oscillator.connect(gain);
+
+            gain.connect(masterGain);
+
+            oscillator.start();
+
+            backgroundAudioNodes.push(oscillator);
+            backgroundAudioNodes.push(gain);
+
+        });
+
+    } catch (error) {
+
+        console.error("Generated music error:", error);
+
+        stopGeneratedMusic();
+
+    }
+
+}
+
+
+async function startReceiverBackgroundMusic() {
+
+    if (receiverMusicStarted || !currentSurprise) return;
+
+    receiverMusicStarted = true;
+
+    const track = currentSurprise.backgroundMusicTrack;
+
+    if (!track || track === "none") return;
+
+    if (track === "custom") {
+
+        const player = $("background-music-player");
+
+        if (!currentSurprise.backgroundMusicUrl) return;
+
+        player.src = currentSurprise.backgroundMusicUrl;
+
+        player.volume = 0.45;
+
+        try {
+
+            await player.play();
+
+        } catch (error) {
+
+            console.warn("Background music autoplay was blocked:", error);
+
+            showToast(
+                "Tap the music player to start the background music.",
+                "info",
+                5000
+            );
+
+        }
+
+        return;
+
+    }
+
+    await startGeneratedMusic(track);
 
 }
 
@@ -2412,14 +3527,11 @@ function runCountdown(targetTimestamp) {
             (diff % (1000 * 60)) / 1000
         );
 
-        $("t-hours").innerText =
-            String(h).padStart(2, "0");
+        $("t-hours").innerText = String(h).padStart(2, "0");
 
-        $("t-mins").innerText =
-            String(m).padStart(2, "0");
+        $("t-mins").innerText = String(m).padStart(2, "0");
 
-        $("t-secs").innerText =
-            String(s).padStart(2, "0");
+        $("t-secs").innerText = String(s).padStart(2, "0");
 
     };
 
@@ -2448,7 +3560,11 @@ function triggerMidnightCelebration() {
 
         btn.classList.remove("hidden");
 
-        btn.onclick = () => {
+        btn.onclick = async () => {
+
+            // User interaction allows browser audio playback.
+
+            await startReceiverBackgroundMusic();
 
             $("boom-modal").classList.add("hidden");
 
@@ -2485,9 +3601,7 @@ function clearFallingEmojis() {
 
     const container = $("falling-items-container");
 
-    if (container) {
-        container.innerHTML = "";
-    }
+    if (container) container.innerHTML = "";
 
 }
 
@@ -2512,9 +3626,7 @@ function startFallingEmojis(emojisList, durationMs = 8000) {
 
     const container = $("falling-items-container");
 
-    if (!container || !emojisList || emojisList.length === 0) {
-        return;
-    }
+    if (!container || !emojisList || emojisList.length === 0) return;
 
     activeFallingInterval = setInterval(() => {
 
@@ -2652,7 +3764,37 @@ function renderMemorySlide(index) {
 
     $("slide-num").innerText = index + 1;
 
-    $("active-slide-img").src = slide.image;
+    const imageElement = $("active-slide-img");
+
+    const videoElement = $("active-slide-video");
+
+    // Stop and clear previous video.
+
+    videoElement.pause();
+
+    videoElement.removeAttribute("src");
+
+    videoElement.load();
+
+    if (slide.mediaType === "video") {
+
+        imageElement.classList.add("hidden");
+
+        videoElement.classList.remove("hidden");
+
+        videoElement.src = slide.mediaUrl;
+
+        videoElement.load();
+
+    } else {
+
+        videoElement.classList.add("hidden");
+
+        imageElement.classList.remove("hidden");
+
+        imageElement.src = slide.mediaUrl;
+
+    }
 
     $("active-slide-text").innerText =
         `"${slide.message}"`;
@@ -2683,6 +3825,10 @@ function renderMemorySlide(index) {
 
     btn.onclick = () => {
 
+        // Stop video before changing slides.
+
+        videoElement.pause();
+
         if (currentSlideIndex < total - 1) {
 
             currentSlideIndex++;
@@ -2709,6 +3855,8 @@ function renderMemorySlide(index) {
 // ======================================================
 
 function fireAmbientConfetti() {
+
+    if (typeof confetti !== "function") return;
 
     const duration = 3 * 1000;
 
@@ -2754,15 +3902,79 @@ function fireAmbientConfetti() {
 
 
 // ======================================================
-// FINAL OUTRO
+// FINAL OUTRO AND VOICE NOTE
 // ======================================================
 
-function triggerGiftWrapOutro() {
+async function triggerGiftWrapOutro() {
 
     clearFallingEmojis();
 
     $("receiver-outro").classList.remove("hidden");
 
     fireAmbientConfetti();
+
+    const voiceSection = $("final-voice-note-section");
+
+    const voicePlayer = $("final-voice-note-player");
+
+    const playButton = $("play-final-voice-note-btn");
+
+    if (currentSurprise.voiceNoteUrl) {
+
+        voiceSection.classList.remove("hidden");
+
+        voicePlayer.src = currentSurprise.voiceNoteUrl;
+
+        voicePlayer.volume = 1;
+
+        playButton.onclick = async () => {
+
+            try {
+
+                await voicePlayer.play();
+
+            } catch (error) {
+
+                console.error("Voice note playback error:", error);
+
+                showToast(
+                    "Unable to play the voice note. Please use the audio controls.",
+                    "warning"
+                );
+
+            }
+
+        };
+
+        // Attempt automatic playback after the final wish.
+
+        try {
+
+            await voicePlayer.play();
+
+        } catch (error) {
+
+            console.warn(
+                "Automatic voice-note playback was blocked by the browser:",
+                error
+            );
+
+            showToast(
+                "Your final voice note is ready. Tap Play Voice Note to listen.",
+                "info",
+                6000
+            );
+
+        }
+
+    } else {
+
+        voiceSection.classList.add("hidden");
+
+        voicePlayer.pause();
+
+        voicePlayer.removeAttribute("src");
+
+    }
 
 }

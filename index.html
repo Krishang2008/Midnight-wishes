@@ -24,6 +24,10 @@
     <canvas id="star-canvas" class="star-canvas hidden"></canvas>
     <div id="falling-items-container" class="falling-container pointer-events-none"></div>
 
+    <!-- RECEIVER AUDIO ELEMENTS -->
+    <audio id="background-music-player" loop preload="none"></audio>
+    <audio id="voice-note-player" preload="none"></audio>
+
     <header class="top-nav" id="main-nav">
         <div class="logo">midnight<span>wishes</span></div>
 
@@ -102,7 +106,6 @@
                     Continue with Google
                 </button>
 
-                <!-- GUEST LOGIN -->
                 <div class="auth-divider">
                     <span>OR</span>
                 </div>
@@ -291,9 +294,61 @@
                     ></textarea>
                 </div>
 
+                <!-- BACKGROUND MUSIC -->
+                <div class="section-divider">
+                    <span>Background Music</span>
+                </div>
+
+                <div class="input-field">
+                    <label for="background-music-choice">Choose Background Music</label>
+
+                    <select id="background-music-choice">
+                        <option value="none">No Background Music</option>
+                        <option value="gentle-piano">Gentle Piano</option>
+                        <option value="dreamy-ambient">Dreamy Ambient</option>
+                        <option value="soft-romantic">Soft Instrumental</option>
+                        <option value="celebration">Celebration</option>
+                        <option value="custom">Upload My Own Music</option>
+                    </select>
+
+                    <p class="subtitle">
+                        Choose a built-in track or upload your own audio.
+                    </p>
+                </div>
+
+                <div class="input-field hidden" id="custom-music-upload-section">
+                    <label for="custom-background-music">Upload Background Music</label>
+
+                    <input
+                        type="file"
+                        id="custom-background-music"
+                        accept="audio/*"
+                    />
+
+                    <audio
+                        id="background-music-preview"
+                        controls
+                        class="hidden"
+                        preload="metadata"
+                    ></audio>
+
+                    <button
+                        type="button"
+                        id="remove-background-music-btn"
+                        class="btn btn-secondary hidden"
+                    >
+                        Remove Uploaded Music
+                    </button>
+                </div>
+
+                <!-- MEMORY CARDS -->
                 <div class="section-divider">
                     <span>Add Cards</span>
                 </div>
+
+                <p class="subtitle">
+                    Add your memories using photos or videos, along with captions.
+                </p>
 
                 <div id="memory-cards-container" class="cards-list"></div>
 
@@ -302,6 +357,95 @@
                         + Add Another Card
                     </button>
                 </div>
+
+                <!-- FINAL VOICE NOTE -->
+                <div class="section-divider">
+                    <span>Final Voice Note</span>
+                </div>
+
+                <p class="subtitle">
+                    Add a personal voice message that the recipient can hear after your final wish.
+                </p>
+
+                <div class="input-field">
+                    <label>Record a Voice Note</label>
+
+                    <div class="voice-recorder-controls">
+                        <button
+                            type="button"
+                            id="start-voice-recording-btn"
+                            class="btn btn-secondary"
+                        >
+                            Start Recording
+                        </button>
+
+                        <button
+                            type="button"
+                            id="stop-voice-recording-btn"
+                            class="btn btn-secondary hidden"
+                            disabled
+                        >
+                            Stop Recording
+                        </button>
+                    </div>
+
+                    <p
+                        id="voice-recording-status"
+                        class="subtitle"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        Microphone recording has not started.
+                    </p>
+
+                    <audio
+                        id="voice-recording-preview"
+                        controls
+                        class="hidden"
+                        preload="metadata"
+                    ></audio>
+
+                    <button
+                        type="button"
+                        id="remove-recorded-voice-btn"
+                        class="btn btn-secondary hidden"
+                    >
+                        Remove Recording
+                    </button>
+                </div>
+
+                <div class="auth-divider">
+                    <span>OR UPLOAD AN AUDIO FILE</span>
+                </div>
+
+                <div class="input-field">
+                    <label for="voice-note-upload">Upload Existing Voice Note</label>
+
+                    <input
+                        type="file"
+                        id="voice-note-upload"
+                        accept="audio/*"
+                    />
+
+                    <audio
+                        id="uploaded-voice-preview"
+                        controls
+                        class="hidden"
+                        preload="metadata"
+                    ></audio>
+
+                    <button
+                        type="button"
+                        id="remove-uploaded-voice-btn"
+                        class="btn btn-secondary hidden"
+                    >
+                        Remove Uploaded Audio
+                    </button>
+                </div>
+
+                <p class="subtitle">
+                    You can use either a recording or an uploaded audio file for the final voice note.
+                </p>
 
                 <!-- DRAFT CONTROLS -->
                 <div id="draft-controls" class="draft-controls">
@@ -406,7 +550,7 @@
                 For <span id="recv-name-badge"></span>
             </div>
 
-            <div class="floating-icons">  🎂  </div>
+            <div class="floating-icons"> 🎂 </div>
 
             <h1 id="recv-headline" class="serif-title modal-heading"></h1>
             <p id="recv-midnight-sub" class="modal-p"></p>
@@ -488,7 +632,21 @@
             </div>
 
             <div class="photo-frame">
-                <img id="active-slide-img" src="" alt="Memory Frame" />
+
+                <img
+                    id="active-slide-img"
+                    src=""
+                    alt="Memory Frame"
+                />
+
+                <video
+                    id="active-slide-video"
+                    class="hidden"
+                    controls
+                    playsinline
+                    preload="metadata"
+                ></video>
+
             </div>
 
             <p id="active-slide-text" class="narrative-text"></p>
@@ -519,6 +677,29 @@
                 <div class="ribbon-line"></div>
                 <span>sealed with all my love</span>
                 <div class="ribbon-line"></div>
+            </div>
+
+            <!-- FINAL VOICE NOTE PLAYER -->
+            <div id="final-voice-note-section" class="hidden">
+
+                <p class="subtitle">
+                    A little message for you...
+                </p>
+
+                <audio
+                    id="final-voice-note-player"
+                    controls
+                    preload="none"
+                ></audio>
+
+                <button
+                    type="button"
+                    id="play-final-voice-note-btn"
+                    class="btn btn-dark"
+                >
+                    Play Voice Note ♥
+                </button>
+
             </div>
 
         </div>
